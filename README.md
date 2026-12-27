@@ -19,6 +19,8 @@ Commit to `main`. GitHub Pages publishes the change by itself, usually within a 
 | `js/room.js` | Call screen |
 | `js/owner.js` | Every owner command |
 | `js/console.js` | Owner panel |
+| `js/profile.js` | Profiles: picture, background, colours, effects |
+| `js/mini.js` | Mini view window for when you're on another tab |
 | `js/media.js` | Camera, mic, backgrounds, filters |
 | `css/style.css` | Look and themes |
 
@@ -26,9 +28,12 @@ Commit to `main`. GitHub Pages publishes the change by itself, usually within a 
 
 Owner commands are signed with a private key that is **not** in this repository. Browsers check them with the public key in `js/config.js` and ignore everything else. The owner is always visible in a call and can ask for, but never switch on, someone's mic or camera.
 
+In the panel, right-click a command to keep it under the star tab, and use the arrow button (or `/undo`) to take back the last change.
+
 Never commit the owner key file. If it leaks, replace `OWNER_PUB` with a new public key.
 
 ## Limits
 
 - Each person sends a copy of their video to everyone else, so about 8 cameras is comfortable.
+- Mini view needs Chrome or Edge on a computer (Document Picture-in-Picture). Opening by itself also needs the browser's automatic picture-in-picture permission. Other browsers pop out one video instead.
 - Some strict networks block direct connections. Adding a TURN server in `js/config.js` fixes that.
