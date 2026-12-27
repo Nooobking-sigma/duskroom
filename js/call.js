@@ -4,6 +4,7 @@ import {APP_ID, TURN, MAX_FILE_MB} from '#config'
 import {store, str, clamp} from '#util'
 import {me} from '#media'
 import {audio, voiceFx} from '#sounds'
+import {clean, isPlain, myProfile, PLAIN} from '#profile'
 import {verify, sign, isOwner} from '#key'
 
 export const blankPolicy = () => ({seq: 0, admitted: [], banned: [], restrict: {}, looks: {}})
@@ -13,7 +14,7 @@ export function makeCall(code, on) {
   const relays = store.get('relays', null)
   const room = joinRoom({appId: APP_ID, password: code, maxReceiveBytes: (MAX_FILE_MB + 5) * 1048576, relayConfig: relays ? {urls: relays, warnOnRelayFailure: false} : {redundancy: 7, warnOnRelayFailure: false}, ...(TURN.length ? {turnConfig: TURN} : {})}, code)
   const c = {code, room, peers: new Map(), self: null, uid: null, policy: blankPolicy(), signed: null, start: Date.now(), st: {}, screen: null, deaf: false, sink: store.get('sink', ''), dead: false}
-  const acts = {}; for (const n of ['st', 'chat', 'react', 'own', 'cmd', 'pol', 'brd', 'poll', 'cap', 'typ', 'snd', 'file']) acts[n] = room.makeAction('dr-' + n)
+  const acts = {}; for (const n of ['st', 'chat', 'react', 'own', 'cmd', 'pol', 'brd', 'poll', 'cap', 'typ', 'snd', 'file', 'prof', 'mx']) acts[n] = room.makeAction('dr-' + n)
   const send = (n, d, to) => { if (c.dead) return; const o = {}; if (to) o.target = to; else { o.target = [...c.peers.values()].filter(p => p.linked).map(p => p.id); if (!o.target.length) return } return acts[n].send(d, o).catch(() => {}) }
   const sendAll = (n, d) => { const t = [...c.peers.keys()]; return t.length && !c.dead ? acts[n].send(d, {target: t}).catch(() => {}) : null }
   c.send = send
@@ -34,6 +35,7 @@ export function makeCall(code, on) {
         p.linked = true
         room.addStream(me.out, {target: p.id, metadata: {type: 'cam'}}).then(tune).catch(() => {})
         if (c.screen) room.addStream(c.screen, {target: p.id, metadata: {type: 'screen'}}).then(tune).catch(() => {})
+        if (!isPlain(myProfile())) send('prof', myProfile(), p.id)
         on.join(p)
       } else if (!ok && p.linked) { p.linked = false; try { room.removeStream(me.out, {target: p.id}); if (c.screen) room.removeStream(c.screen, {target: p.id}) } catch {} on.leave(p, true) }
     }
@@ -42,7 +44,7 @@ export function makeCall(code, on) {
   c.access = access
 
   // ---- people
-  const P = (id, uid) => { let p = c.peers.get(id); if (!p) c.peers.set(id, p = {id, uid, st: {}, owner: false, vol: 1, level: 0, joined: Date.now(), linked: false, blocked: store.get('blocked', []).includes(uid)}); return p }
+  const P = (id, uid) => { let p = c.peers.get(id); if (!p) c.peers.set(id, p = {id, uid, st: {}, owner: false, vol: 1, svol: 1, prof: PLAIN, level: 0, joined: Date.now(), linked: false, blocked: store.get('blocked', []).includes(uid)}); return p }
   room.onPeerJoin(async ({peerId, userId}) => {
     const p = P(peerId, userId); await c.ready
     if (c.signed) send('pol', c.signed, peerId)
@@ -63,6 +65,9 @@ export function makeCall(code, on) {
     if (was.saver !== p.st.saver) tune(); c.mix(); on.state(p, was); on.change()
   }, true)
   acts.own.onMessage((d, x) => { const p = P(x.peerId, x.userId); p.proof = verify(`duskroom-owner|${code}|${x.peerId}`, d).then(ok => { if (ok && !p.owner) { p.owner = true; access(); if (p.linked) on.owner(p) } }) })
+  recv('prof', (d, p) => { p.prof = clean(d); on.change() }, true)
+  c.sendProfile = () => send('prof', myProfile())
+  recv('mx', (d, p) => on.tweak(obj(d), p))
   recv('pol', d => takePolicy(d), true)
   recv('cmd', (d, p) => { if (p.owner && d && (!Array.isArray(d.to) || d.to.includes(c.self))) on.command(d, p) })
   recv('chat', (d, p) => { if (c.policy.chatLock && !p.owner || c.rule(p.uid).chat) return; d = obj(d); on.chat({id: str(d.id, 20), text: str(d.text, 4000), re: d.re ? {name: str(d.re.name, 32), text: str(d.re.text, 120)} : null, dm: !!d.dm}, p) })
@@ -90,8 +95,12 @@ export function makeCall(code, on) {
     if (!isOwner() || c.dead) return; const p = structuredClone(c.policy); f(p); p.seq = Math.max(Date.now(), c.policy.seq + 1)
     for (const k of ['restrict', 'looks']) for (const u in p[k]) { for (const f in p[k][u]) { const v = p[k][u][f]; if (!v || Array.isArray(v) && !v.length) delete p[k][u][f] } if (!Object.keys(p[k][u]).length) delete p[k][u] }
     const j = JSON.stringify(p), m = {j, s: await sign(`duskroom-rules|${code}|${j}`)}
-    await takePolicy(m); sendAll('pol', m)
+    const old = c.policy; await takePolicy(m); sendAll('pol', m)
+    if (!undoing) { if (Date.now() - lastChange > 500) c.past.push(old); lastChange = Date.now(); if (c.past.length > 40) c.past.shift() }
   }
+  // Steps the room rules back. People already let in stay in.
+  let undoing = false, lastChange = 0; c.past = []
+  c.undo = () => { const b = c.past.pop(); if (!b) return false; queue = queue.then(async () => { undoing = true; try { await change(p => { const inn = p.admitted; for (const k in p) delete p[k]; Object.assign(p, structuredClone(b), {admitted: [...new Set([...b.admitted, ...inn])]}) }) } finally { undoing = false } }).catch(e => console.error(e)); return true }
   c.command = (k, a = {}, to = null) => { if (!isOwner()) return; const d = {k, a, to}; send('cmd', d); if (!to || to.includes(c.self)) on.command(d, null) }
   c.prove = async () => { if (isOwner()) { c.proof = await sign(`duskroom-owner|${code}|${c.self}`); sendAll('own', c.proof); access() } }
 

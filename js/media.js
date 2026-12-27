@@ -4,12 +4,12 @@ import {audio, voiceFx} from '#sounds'
 
 const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/'
 export const FILTERS = {none: 'none', warm: 'sepia(.28) saturate(1.25) contrast(1.03)', cool: 'saturate(1.05) hue-rotate(-12deg) brightness(1.05)', noir: 'grayscale(1) contrast(1.25)', vivid: 'saturate(1.65) contrast(1.08)', faded: 'saturate(.65) brightness(1.1) contrast(.9)', vintage: 'sepia(.6) contrast(.95) brightness(1.05)', soft: 'brightness(1.08) contrast(.94) blur(.6px)', dream: 'hue-rotate(35deg) saturate(1.3)', negative: 'invert(1)'}
-export const BACKDROPS = {none: null, blur: 'blur', 'strong blur': 'blur2', dusk: ['#17323b', '#c9705a', '#ffc46b'], sea: ['#0d4a5a', '#5fb6b0', '#eaf3e4'], forest: ['#12321f', '#4f8a57', '#d9e8b0'], library: 'library', window: 'window', studio: ['#3a3f42', '#6b7276', '#3a3f42'], photo: 'photo'}
+export const BACKDROPS = {none: null, blur: 'blur', 'strong blur': 'blur2', dusk: ['#17323b', '#c9705a', '#ffc46b'], sea: ['#0d4a5a', '#5fb6b0', '#eaf3e4'], forest: ['#12321f', '#4f8a57', '#d9e8b0'], library: 'library', window: 'window', studio: ['#3a3f42', '#6b7276', '#3a3f42'], color: 'color', photo: 'photo'}
 
 export const me = {
   mic: true, cam: true, micId: store.get('micId', ''), camId: store.get('camId', ''),
   filter: store.get('filter', 'none'), backdrop: 'none', voice: 'none', noise: store.get('noise', true), mirror: store.get('mirror', true), hd: store.get('hd', true),
-  photo: null, level: 0, out: null, audioTrack: null, blank: null, camTrack: null, onvideo: null, onerror: null
+  photo: null, photoId: '', color: store.get('bdColor', '#4fa9a2'), level: 0, out: null, audioTrack: null, blank: null, camTrack: null, onvideo: null, onerror: null
 }
 let actx, raw, rawCam, src, gain, dest, an, fxNode, buf
 export async function initAudio() {
@@ -63,9 +63,11 @@ function loadSeg() {
 }
 const art = {}
 function backdropArt(k, w, h) {
-  const id = k + w + 'x' + h; if (k !== 'photo' && art[id]) return art[id]
+  const id = k + w + 'x' + h + (k === 'photo' ? me.photoId : k === 'color' ? me.color : ''); if (art[id]) return art[id]
+  if (k === 'photo' || k === 'color') for (const o in art) if (o.startsWith(k)) delete art[o]
   const c = art[id] = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), b = BACKDROPS[k]
   if (k === 'photo') { if (me.photo) { const s = Math.max(w / me.photo.width, h / me.photo.height); x.drawImage(me.photo, (w - me.photo.width * s) / 2, (h - me.photo.height * s) / 2, me.photo.width * s, me.photo.height * s) } return c }
+  if (k === 'color') { x.fillStyle = me.color; x.fillRect(0, 0, w, h); return c }
   if (Array.isArray(b)) { const g = x.createLinearGradient(0, 0, w * .2, h); b.forEach((v, i) => g.addColorStop(i / (b.length - 1), v)); x.fillStyle = g; x.fillRect(0, 0, w, h); return c }
   if (k === 'library') { x.fillStyle = '#2b1d16'; x.fillRect(0, 0, w, h); const cs = ['#7a3b2e', '#2f5d5a', '#c08a3e', '#3d4a68', '#8a8468', '#5a2f3f']; for (let r = 0; r < 5; r++) { let p = 8; const sh = h / 5; while (p < w) { const bw = 12 + Math.random() * 26, bh = sh * (.62 + Math.random() * .25); x.fillStyle = cs[Math.random() * 6 | 0]; x.fillRect(p, (r + 1) * sh - 10 - bh, bw, bh); p += bw + 2 } x.fillStyle = '#4a3224'; x.fillRect(0, (r + 1) * sh - 10, w, 10) } x.filter = 'blur(2px)'; x.drawImage(c, 0, 0) }
   if (k === 'window') { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#1b3a4b'); g.addColorStop(.7, '#d98b6a'); g.addColorStop(1, '#ffcf87'); x.fillStyle = '#e8dcc6'; x.fillRect(0, 0, w, h); x.fillStyle = g; for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) x.fillRect(w * (.08 + i * .285), h * (.07 + j * .43), w * .27, h * .4) }
@@ -82,5 +84,17 @@ function draw() {
   if (b.includes('blur')) { const s = small.getContext('2d'); s.filter = `blur(${b === 'blur' ? 2 : 5}px)`; s.drawImage(vid, 0, 0, small.width, small.height); pctx.filter = f; pctx.imageSmoothingQuality = 'high'; pctx.drawImage(small, -8, -8, w + 16, h + 16) }
   else pctx.drawImage(backdropArt(b, w, h), 0, 0)
 }
+// ---- your own background photos, kept in this browser
+const pdb = (mode, f) => new Promise((ok, no) => { const r = indexedDB.open('duskroom-photos', 1); r.onupgradeneeded = () => r.result.createObjectStore('p'); r.onerror = () => no(r.error); r.onsuccess = () => { const q = f(r.result.transaction('p', mode).objectStore('p')); q.onsuccess = () => { ok(q.result); r.result.close() }; q.onerror = () => no(q.error) } })
+let shots = null
+export async function photos() { if (!shots) { let l = []; try { l = await pdb('readonly', s => s.get('list')) || [] } catch {} shots = l.map(p => ({...p, url: URL.createObjectURL(p.blob)})) } return shots }
+const keep = () => pdb('readwrite', s => s.put(shots.map(({id, blob}) => ({id, blob})), 'list')).catch(() => {})
+export async function addPhoto(file) {
+  const b = await createImageBitmap(file), k = Math.min(1, Math.max(1280 / b.width, 720 / b.height)), c = document.createElement('canvas'); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); b.close()
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .88)), p = {id: crypto.randomUUID().slice(0, 8), blob, url: URL.createObjectURL(blob)}
+  await photos(); shots.unshift(p); while (shots.length > 12) URL.revokeObjectURL(shots.pop().url); keep(); return p
+}
+export async function usePhoto(p) { const b = await createImageBitmap(p.blob); me.photo?.close?.(); me.photo = b; me.photoId = p.id; me.backdrop = 'photo' }
+export async function dropPhoto(p) { shots = shots.filter(q => q !== p); URL.revokeObjectURL(p.url); keep(); if (me.photoId === p.id) { me.photoId = ''; if (me.backdrop === 'photo') me.backdrop = 'none' } }
 export const devices = async () => { try { return await navigator.mediaDevices.enumerateDevices() } catch { return [] } }
 export function closeAll() { stopPipe(); rawCam?.stop(); rawCam = null; raw?.getTracks().forEach(t => t.stop()); raw = null; if (gain) gain.gain.value = 0 }

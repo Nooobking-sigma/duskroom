@@ -12,6 +12,9 @@ const color = s => COLORS[s] || (/^#[0-9a-f]{6}$/i.test(s) ? s : null)
 export const secs = s => { const m = /^(\d+(?:\.\d+)?)(s|m|h)?$/i.exec(s || ''); return m ? m[1] * {s: 1, m: 60, h: 3600}[(m[2] || 's').toLowerCase()] : null }
 const BALL = ['Yes, clearly.', 'No chance.', 'Ask again after snacks.', 'It looks likely.', 'I would not bet on it.', 'Signs point to yes.', 'Only on a Tuesday.', 'Absolutely.', 'Very doubtful.', 'You already know the answer.']
 
+const ASK = ['What’s the best thing you ate this week?', 'What would you do with an extra hour every day?', 'Which game could you play forever?', 'What’s a small thing that annoys you a lot?', 'If you could live anywhere for a year, where?', 'What’s the last thing that made you laugh?', 'Which song is stuck in your head?', 'What did you want to be when you were little?', 'What’s your most useless talent?', 'Morning or night?']
+const DARE = ['show the nearest object to your left', 'talk like a robot for one minute', 'do your best animal sound', 'name five countries in five seconds', 'say the alphabet backwards, as far as you can', 'speak only in questions until your next turn', 'give the person who talks next a compliment', 'do your best villain laugh']
+
 export const GROUPS = ['People', 'Room', 'Say', 'Chat', 'Look', 'Voice and sound', 'Effects', 'Games', 'Tools']
 export const COMMANDS = []
 const cmd = (g, use, d, f, o = {}) => { const [n, ...rest] = use.split(' '); const names = n.split('|'); COMMANDS.push({g, n: names[0], al: names.slice(1), use: rest.join(' '), d, f, who: rest.some(r => r.includes('@who')) && !rest.includes('[@who]'), ...o}) }
@@ -33,6 +36,7 @@ export function makeOwner(x) {
   cmd('People', 'muteall', 'Mute everyone except you', () => { c.command('force', {what: 'mic'}, ids(others())); return 'Muted everyone' })
   cmd('People', 'unmute|askmic @who', 'Ask someone to unmute (their mic only opens if they say yes)', (a, t) => { rule(t, 'mic', false); c.command('ask', {what: 'mic'}, ids(t)); return `Asked ${names(t)}` })
   cmd('People', 'askall', 'Ask everyone to unmute', () => { c.command('ask', {what: 'mic'}, ids(others())); return 'Asked everyone' })
+  cmd('People', 'muteothers @who', 'Mute everyone except you and the people you pick', (a, t) => { c.command('force', {what: 'mic'}, ids(others().filter(o => !t.some(p => p.id === o.id)))); return `Only ${names(t)} left unmuted` })
   cmd('People', 'lockmic|silence @who', 'Mute someone and keep them muted', (a, t) => { rule(t, 'mic', true); return `${names(t)} can’t unmute` })
   cmd('People', 'unlockmic @who', 'Let someone use their mic again', (a, t) => { rule(t, 'mic', false); return `${names(t)} can unmute` })
   cmd('People', 'camoff @who', 'Turn off someone’s camera', (a, t) => { c.command('force', {what: 'cam'}, ids(t)); return `Camera off for ${names(t)}` })
@@ -43,6 +47,8 @@ export function makeOwner(x) {
   cmd('People', 'stopshare [@who]', 'Stop screen sharing, for one person or all', (a, t) => { c.command('force', {what: 'share'}, ids(t.length ? t : others())); return 'Stopped sharing' })
   cmd('People', 'noshare @who', 'Block someone from sharing their screen', (a, t) => { rule(t, 'share', true); return `${names(t)} can’t share` })
   cmd('People', 'allowshare @who', 'Let them share again', (a, t) => { rule(t, 'share', false); return `${names(t)} can share` })
+  cmd('People', 'mutescreen @who', 'Mute the sound of their shared screen for everyone', (a, t) => { rule(t, 'ssound', true); return `Screen sound off for ${names(t)}` })
+  cmd('People', 'unmutescreen @who', 'Let their shared screen be heard again', (a, t) => { rule(t, 'ssound', false); return `Screen sound on for ${names(t)}` })
   cmd('People', 'gag @who', 'Block someone from chat', (a, t) => { rule(t, 'chat', true); return `${names(t)} can’t chat` })
   cmd('People', 'ungag @who', 'Let them chat again', (a, t) => { rule(t, 'chat', false); return `${names(t)} can chat` })
   cmd('People', 'timeout @who [time]', 'No mic, camera or chat for a while. Default 60s', (a, t) => { const s = secs(a[0]) || 60; for (const k of ['mic', 'cam', 'chat']) rule(t, k, true); later(s, () => { for (const k of ['mic', 'cam', 'chat']) rule(t, k, false) }, `end timeout for ${names(t)}`); c.command('toast', {text: `You’re in a timeout for ${dur(s)}`}, ids(t)); return `${names(t)} timed out for ${dur(s)}` })
@@ -82,11 +88,12 @@ export function makeOwner(x) {
   cmd('Room', 'unpriority', 'Remove priority speaker', () => { set('priority', null); return 'Priority off' })
   cmd('Room', 'hide @who', 'Hide someone’s tile for everyone', (a, t) => { look(t, 'hidden', true); return `Hid ${names(t)}` })
   cmd('Room', 'show [@who]', 'Bring hidden tiles back', (a, t) => { look(t.length ? t : everyone(), 'hidden', false); return 'Shown' })
-  for (const [k, n, d] of [['chatLock', 'chat', 'chat'], ['shareLock', 'share', 'screen sharing'], ['reactLock', 'react', 'reactions'], ['soundLock', 'sounds', 'the soundboard'], ['boardLock', 'board', 'whiteboard drawing'], ['fileLock', 'files', 'file sending'], ['pollLock', 'polls', 'making polls'], ['handLock', 'hands', 'raising hands'], ['nameLock', 'names', 'changing names'], ['micLock', 'mics', 'unmuting']]) {
+  for (const [k, n, d] of [['chatLock', 'chat', 'chat'], ['shareLock', 'share', 'screen sharing'], ['reactLock', 'react', 'reactions'], ['soundLock', 'sounds', 'the soundboard'], ['boardLock', 'board', 'whiteboard drawing'], ['fileLock', 'files', 'file sending'], ['pollLock', 'polls', 'making polls'], ['handLock', 'hands', 'raising hands'], ['nameLock', 'names', 'changing names'], ['micLock', 'mics', 'unmuting'], ['profLock', 'profiles', 'custom pictures and backgrounds']]) {
     cmd('Room', 'lock' + n, `Turn off ${d} for everyone but you`, () => { set(k, true); if (k === 'micLock') c.command('force', {what: 'mic'}, ids(others())); if (k === 'shareLock') c.command('force', {what: 'share'}, ids(others())); return `Locked ${d}` })
     cmd('Room', 'unlock' + n, `Allow ${d} again`, () => { set(k, false); return `Unlocked ${d}` })
   }
   cmd('Room', 'unlockall', 'Remove every room lock', () => { c.setPolicy(p => { for (const k in p) if (k.endsWith('Lock')) p[k] = false; p.locked = p.knock = false; p.slow = 0 }); return 'All locks removed' })
+  cmd('Room', 'present [on|off]', 'Presentation mode: spotlight on you, nobody else can unmute or share', a => { const v = onoff(a[0], c.policy.micLock && c.policy.spotlight === c.uid); c.setPolicy(p => { p.micLock = p.shareLock = v; p.spotlight = v ? c.uid : null }); return v ? 'Presenting' : 'Presentation over' })
   cmd('Room', 'quality low|auto', 'Save everyone’s internet on big calls', a => { set('quality', a[0] === 'low' ? 'low' : ''); return a[0] === 'low' ? 'Low data mode' : 'Automatic quality' }, {opts: ['low', 'auto']})
   cmd('Room', 'endcall|end', 'End the call for everyone', () => { c.command('force', {what: 'leave', why: 'The call was ended.'}, ids(others())); setTimeout(() => ui.leave(), 700); return 'Ending the call' }, {sure: 1})
 
@@ -100,6 +107,7 @@ export function makeOwner(x) {
   cmd('Say', 'countdown [time]', 'Big countdown. Default 10s', a => { const s = Math.min(600, secs(a[0]) || 10); c.command('countdown', {s}); return `Counting down from ${s}` })
   cmd('Say', 'timer time', 'Timer in the top bar for everyone, like 5m', a => { const s = need(secs(a[0]), 'Give a time, like /timer 5m'); set('timer', Date.now() + s * 1000); return `Timer: ${dur(s)}` })
   cmd('Say', 'addtime time', 'Add time to the running timer', a => { const s = need(secs(a[0]), 'Give a time, like /addtime 1m'); need(c.policy.timer, 'No timer is running'); c.setPolicy(p => { p.timer = Math.max(Date.now(), p.timer || 0) + s * 1000 }); return `Added ${dur(s)}` })
+  cmd('Say', 'stopwatch [on|off]', 'Count up in the top bar for everyone', a => { const v = onoff(a[0], c.policy.sw); set('sw', v ? Date.now() : 0); return v ? 'Stopwatch running' : 'Stopwatch removed' })
   cmd('Say', 'stoptimer', 'Remove the timer', () => { set('timer', 0); return 'Timer removed' })
 
   // ---- Chat
@@ -116,6 +124,11 @@ export function makeOwner(x) {
   const toggleLook = (t, k, v) => c.setPolicy(p => t.forEach(u => { const l = p.looks[u.uid] ||= {}, s = new Set(l.css || []); (v ?? !s.has(k)) ? s.add(k) : s.delete(k); l.css = [...s] }))
   for (const [k, d] of Object.entries(LOOKS)) cmd('Look', `${k} @who [on|off]`, d, (a, t) => { toggleLook(t, k, a[0] === 'on' ? true : a[0] === 'off' ? false : undefined); return `${d}: ${names(t)}` }, {look: 1})
   cmd('Look', 'hat @who emoji', 'Put an emoji on top of their window', (a, t) => { look(t, 'hat', a[0] === 'off' ? '' : str(a[0] || '🎩', 8)); return 'Hat on' })
+  cmd('Look', 'pfp @who emoji', 'Swap their picture for an emoji. “off” gives it back', (a, t) => { look(t, 'pfp', a[0] === 'off' ? '' : str(need(a[0], 'Type an emoji too'), 12)); return a[0] === 'off' ? 'Picture is back' : 'Picture swapped' })
+  cmd('Look', 'bg @who color', 'Colour the background behind their picture. “off” undoes it', (a, t) => { look(t, 'bg', a[0] === 'off' ? '' : need(color(a[0]), 'Use a colour name or #rrggbb')); return 'Background changed' })
+  cmd('Look', 'plain @who', 'Hide someone’s custom picture, background and bio', (a, t) => { look(t, 'plain', true); return `${names(t)} back to the plain look` })
+  cmd('Look', 'unplain @who', 'Show their profile again', (a, t) => { look(t, 'plain', false); return `Profile shown for ${names(t)}` })
+  cmd('Look', 'randomlook @who', 'Give someone a surprise look', (a, t) => { c.setPolicy(p => t.forEach(u => (p.looks[u.uid] ||= {}).css = [pick(Object.keys(LOOKS))])); return `Surprise for ${names(t)}` })
   cmd('Look', 'crown @who', 'Give someone a crown', (a, t) => { look(t, 'hat', '👑'); return `Crowned ${names(t)}` })
   cmd('Look', 'tag @who text', 'Little label next to their name', (a, t, r) => { look(t, 'tag', r === 'off' ? '' : str(need(r, 'Type the label'), 18)); return 'Tagged' })
   cmd('Look', 'color @who color', 'Colour their window', (a, t) => { look(t, 'color', a[0] === 'off' ? '' : need(color(a[0]), 'Use a colour name or #rrggbb')); return 'Coloured' })
@@ -149,6 +162,13 @@ export function makeOwner(x) {
   cmd('Games', 'teams [number]', 'Split everyone into random teams. Default 2', a => { const n = Math.max(2, Math.min(8, parseInt(a[0]) || 2)), T = Array.from({length: n}, () => []), cs = ['red', 'blue', 'green', 'yellow', 'purple', 'orange', 'pink', 'teal']; shuffle(everyone()).forEach((p, i) => T[i % n].push(p)); c.setPolicy(p => T.forEach((l, i) => l.forEach(u => { const k = p.looks[u.uid] ||= {}; k.color = COLORS[cs[i]]; k.tag = cs[i] + ' team' }))); return T.map((l, i) => `${cs[i]}: ${l.map(p => p.name).join(', ')}`).join('\n') })
   cmd('Games', 'unteam', 'Remove the teams', () => { c.setPolicy(p => { for (const u in p.looks) { p.looks[u].color = ''; if (/ team$/.test(p.looks[u].tag || '')) p.looks[u].tag = '' } }); return 'Teams removed' })
   cmd('Games', 'order', 'Random speaking order', () => { const o = shuffle(everyone()).map((p, i) => `${i + 1}. ${p.name}`); set('pinned', 'Order: ' + o.join('  ')); return o.join('\n') })
+  cmd('Games', 'swapnames', 'Shuffle everyone’s names around. /unname puts them back', () => { const e = everyone(); need(e.length > 1, 'You need at least two people'); const k = 1 + Math.floor(Math.random() * (e.length - 1)); c.setPolicy(p => e.forEach((u, i) => { (p.looks[u.uid] ||= {}).name = e[(i + k) % e.length].name })); return 'Names shuffled' })
+  cmd('Games', 'winner', 'Drum roll, then crown a random person', () => { const o = others(), w = pick(o.length ? o : everyone()); c.command('sound', {n: 'drumroll'}); setTimeout(() => { if (c.dead) return; look([w], 'hat', '👑'); c.command('announce', {text: `🏆 ${w.name} wins!`}); c.command('fx', {n: 'confetti'}); c.command('sound', {n: 'tada'}) }, 2100); return `The winner is ${w.name}` })
+  cmd('Games', 'duel @who', 'Two people roll a dice. Pick one to face you, or pick two', (a, t) => { const [x, y] = t.length > 1 ? t : [everyone()[0], t[0]]; need(x.id !== y.id, 'Pick someone else'); const i = 1 + Math.floor(Math.random() * 20); let j = 1 + Math.floor(Math.random() * 20); if (i === j) j = i === 20 ? 19 : i + 1; const s = `${x.name} ${i}, ${y.name} ${j}. ${i > j ? x.name : y.name} wins!`; c.command('announce', {text: '⚔️ ' + s}); return s })
+  cmd('Games', 'slots', 'Pull the slot machine', () => { const s = [1, 2, 3].map(() => pick(['🍒', '🍋', '🔔', '⭐', '💎'])), n = new Set(s).size; c.command('announce', {text: s.join(' ') + (n === 1 ? ' Jackpot!' : n === 2 ? ' So close' : '')}); if (n === 1) c.command('fx', {n: 'money'}); return s.join(' ') })
+  cmd('Games', 'question', 'Ask everyone a random question', () => { const q = pick(ASK); c.command('announce', {text: q}); return q })
+  cmd('Games', 'dare [@who]', 'Give someone a small harmless dare', (a, t) => { const w = t[0] || pick(everyone()), q = `${w.name}: ${pick(DARE)}`; c.command('announce', {text: q}); return q })
+  cmd('Games', 'chaos [time]', 'Everyone gets random looks for a while. Default 15s', a => { const s = Math.min(120, secs(a[0]) || 15), e = everyone(), K = Object.keys(LOOKS); c.setPolicy(p => e.forEach(u => (p.looks[u.uid] ||= {}).css = shuffle(K).slice(0, 2))); later(s, () => c.setPolicy(p => e.forEach(u => { if (p.looks[u.uid]) p.looks[u.uid].css = [] })), 'end chaos'); return `Chaos for ${dur(s)}` })
   cmd('Games', 'rps', 'Rock paper scissors for everyone at once', () => { c.command('rps'); return 'Everyone drew a hand' })
   cmd('Games', 'hotseat [time]', 'Spotlight moves to a random person every few seconds', a => { const s = Math.max(3, secs(a[0]) || 15), go = () => { const o = everyone().filter(p => p.uid !== c.policy.spotlight); if (o.length) set('spotlight', pick(o).uid) }; go(); every(s, go, 'hotseat'); return `Hot seat every ${s}s. /stopall ends it` })
 
@@ -158,6 +178,8 @@ export function makeOwner(x) {
   cmd('Tools', 'help [command]', 'List commands or explain one', a => { if (!a[0]) return COMMANDS.length + ' commands. Type / and keep typing to search, or use the tabs.'; const m = find(a[0].replace('/', '')); return m ? `/${m.n} ${m.use}\n${m.d}` : 'No such command' })
   cmd('Tools', 'after time command', 'Run a command later, like /after 5m /endcall', (a, t, r, raw) => { const m = /^(\S+)\s+(.+)$/.exec(raw), s = m && secs(m[1]); need(s, 'Like: /after 30s /confetti'); later(s, () => run(m[2], true), m[2]); return `In ${dur(s)}: ${m[2]}` }, {rawArgs: 1})
   cmd('Tools', 'every time command', 'Repeat a command until /stopall', (a, t, r, raw) => { const m = /^(\S+)\s+(.+)$/.exec(raw), s = m && secs(m[1]); need(s >= 3, 'At least 3s, like: /every 1m /airhorn'); every(s, () => run(m[2], true), m[2]); return `Every ${dur(s)}: ${m[2]}` }, {rawArgs: 1})
+  cmd('Tools', 'undo', 'Take back your last change to rules, looks or locks', () => c.undo() ? 'Undone' : 'Nothing to undo')
+  cmd('Tools', 'remind time text', 'Remind only you later, like /remind 10m wrap up', (a, t, r, raw) => { const m = /^(\S+)\s+(.+)$/.exec(raw), s = m && secs(m[1]); need(s, 'Like: /remind 10m wrap up'); later(s, () => { c.command('toast', {text: 'Reminder: ' + str(m[2], 180)}, [c.self]); c.command('sound', {n: 'ding'}, [c.self]) }, 'remind: ' + m[2]); return `I’ll remind you in ${dur(s)}` }, {rawArgs: 1})
   cmd('Tools', 'jobs', 'List what is scheduled', () => [...jobs].map(([i, j]) => `${i}: ${j.d}`).join('\n') || 'Nothing scheduled')
   cmd('Tools', 'stopall', 'Cancel everything scheduled or repeating', () => { const n = jobs.size; jobs.forEach(j => j.stop()); jobs.clear(); return `Stopped ${n}` })
   cmd('Tools', 'macro name = command; command', 'Save several commands under one name', (a, t, r, raw) => { const m = /^([\w-]+)\s*=\s*(.+)$/.exec(raw); need(m, 'Like: /macro hype = confetti; airhorn'); macros[m[1].toLowerCase()] = m[2]; store.set('macros', macros); x.refresh?.(); return `Saved. Run it with /run ${m[1]}` }, {rawArgs: 1})
@@ -180,7 +202,7 @@ export function makeOwner(x) {
       const n = norm(q || w); let f
       if (['all', 'everyone'].includes(n)) f = all; else if (n === 'others') f = others(); else if (n === 'me') f = [all[0]]; else if (n === 'random') f = [pick(all)]
       else if (n === 'muted') f = all.filter(p => p.p && !p.p.st.mic); else if (n === 'hands') f = all.filter(p => p.p?.st.hand)
-      else { f = all.filter(p => p.id === n || norm(p.name) === n); if (!f.length) f = all.filter(p => norm(p.name).startsWith(n)).slice(0, 1); if (!f.length) bad = q || w }
+      else { f = all.filter(p => p.id === (q || w)); if (!f.length) f = all.filter(p => norm(p.name) === n); if (!f.length) f = all.filter(p => norm(p.name).startsWith(n)).slice(0, 1); if (!f.length) bad = q || w }
       f.forEach(p => t.set(p.id, p)); return ' '
     })
     if (bad) throw Error(`Nobody here is called “${bad}”`)

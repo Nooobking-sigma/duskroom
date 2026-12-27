@@ -7,6 +7,7 @@ import {loadOwner, isOwner} from '#key'
 import {facade} from '#facade'
 import {openSettings, devicePick, problem} from '#settings'
 import {startRoom} from '#room'
+import {openProfile, avatar, myProfile} from '#profile'
 
 const root = $('#root')
 let room = null, stopPreview = null
@@ -27,10 +28,11 @@ setInterval(checkUpdate, 60000); document.addEventListener('visibilitychange', (
 // ---- front page
 const FEATURES = [
   ['Talk', 'HD video and clear sound, push to talk, noise reduction, and a volume slider for every person.'],
-  ['Share', 'Several screens at once, with sound. Files up to 50 MB go straight to the people in the call.'],
+  ['Share', 'Several screens at once, with sound you can turn down or mute just for you. Files up to 50 MB go straight to the people in the call.'],
   ['Draw', 'A whiteboard everyone can draw on, saved as a picture when you’re done.'],
   ['Decide', 'Polls with live results, raised hands in order, reactions.'],
-  ['Play', 'Voice changers, camera filters, backgrounds and a soundboard.'],
+  ['Play', 'Your own picture, background and colours. Voice changers, camera filters and a soundboard.'],
+  ['Multitask', 'A mini view of the call stays on top when you switch to another tab.'],
   ['Keep', 'Live captions, recording to your own device, and a chat you can save.']
 ]
 function landing() {
@@ -42,7 +44,7 @@ function landing() {
   root.replaceChildren(el('div.home', {},
     el('section.hero', {},
       el('div.hero-in', {},
-        el('header', {}, el('span.mark', {}, el('img', {src: 'img/icon.svg', alt: '', width: 34, height: 34}), NAME), el('button.quiet', {icon: 'settings', title: 'Settings', 'aria-label': 'Settings', onclick: () => openSettings()})),
+        el('header', {}, el('span.mark', {}, el('img', {src: 'img/icon.svg', alt: '', width: 34, height: 34}), NAME), el('div.row', {}, el('button.quiet', {icon: 'user-round', onclick: () => openProfile()}, 'Profile'), el('button.quiet', {icon: 'settings', title: 'Settings', 'aria-label': 'Settings', onclick: () => openSettings()}))),
         el('div.pitch', {},
           el('h1', {}, 'Free video calls with no time limit'),
           el('p', {}, 'Send the link, and whoever opens it is in. No account, no download.'),
@@ -68,6 +70,7 @@ async function lobby(code) {
   document.title = `Join ${code} on ${NAME}`
   const name = el('input#name', {value: store.get('name', ''), maxLength: 32, placeholder: 'Your name', autocomplete: 'name'})
   const vid = el('video', {autoplay: true, muted: true, playsInline: true}), off = el('p.pane-note', {}, 'Camera is off'), meter = el('i')
+  const face = el('button.pfpbtn', {type: 'button', onclick: () => openProfile({name: name.value, setName: v => { name.value = v; store.set('name', v); return v }, change: paintFace})}), paintFace = () => face.replaceChildren(avatar(myProfile(), name.value || 'You', 'me'), el('span', {}, 'Edit profile')); paintFace()
   const bMic = el('button.round'), bCam = el('button.round'), note = el('p.err', {role: 'alert'}), picks = el('div.picks')
   const paint = () => {
     bMic.replaceChildren(iconEl(me.mic ? 'mic' : 'mic-off')); bMic.classList.toggle('off', !me.mic); bMic.setAttribute('aria-label', me.mic ? 'Mute' : 'Unmute'); bMic.title = bMic.getAttribute('aria-label')
@@ -84,7 +87,7 @@ async function lobby(code) {
       el('div.tile.preview', {}, el('div.pane', {}, vid, off, el('div.pre-btns', {}, bMic, bCam)), el('div.sill', {}, el('span.meter', {}, meter))),
       el('form.lobby-form', {onsubmit: e => { e.preventDefault(); join() }},
         el('h1', {}, 'Ready to join?'),
-        el('label', {htmlFor: 'name'}, 'Your name'), name,
+        el('label', {htmlFor: 'name'}, 'Your name'), name, face,
         el('button.primary.big', {}, 'Join call'), note, picks,
         el('p.code', {}, 'Call code ', el('b', {}, code)),
         isOwner() ? el('p.own', {}, iconEl('crown', 16), 'You’ll join as the owner') : null))))

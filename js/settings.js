@@ -3,6 +3,7 @@ import {me, devices, openMic, setCam, setMic} from '#media'
 import {play, audio} from '#sounds'
 import {isOwner, installOwner, removeOwner} from '#key'
 import {THEMES} from '#owner'
+import {canMini} from '#mini'
 
 export const problem = (k, w) => {
   const n = k === 'mic' ? 'microphone' : 'camera'
@@ -36,6 +37,8 @@ export async function openSettings(call, hooks = {}) {
         toggle('Mirror my own video', me.mirror, v => { me.mirror = v; store.set('mirror', v); hooks.change?.() }),
         toggle('Use less data', store.get('lowdata', false), v => { store.set('lowdata', v); call?.tune() }),
         call ? toggle('Audio only (don’t receive cameras)', call.st.saver, v => call.update({saver: v})) : null,
+        canMini ? toggle('Mini view when I switch tabs', store.get('mini', true), v => { store.set('mini', v); hooks.mini?.(v) }) : null,
+        toggle('Tell me when I talk while muted', store.get('mutedTip', true), v => store.set('mutedTip', v)),
         toggle('Join and chat sounds', store.get('sfx', true), v => store.set('sfx', v)),
         select('Colours', THEMES.map(t => [t, t[0].toUpperCase() + t.slice(1)]), store.get('theme', 'dusk'), v => { store.set('theme', v); hooks.theme ? hooks.theme() : document.documentElement.dataset.theme = v })),
       el('section', {}, el('h3', {}, 'Keyboard'), el('p.keys', {}, [['M', 'mute'], ['V', 'camera'], ['H', 'raise hand'], ['C', 'chat'], ['P', 'people'], ['B', 'whiteboard'], ['Hold Space', 'talk while muted']].map(([k, t]) => el('span', {}, el('kbd', {}, k), ' ' + t)))),
