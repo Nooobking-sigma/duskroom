@@ -19,7 +19,7 @@ async function checkUpdate() {
   if (fresh || !build || build.includes('{')) return
   try { const v = (await (await fetch('version.json?t=' + Date.now(), {cache: 'no-store'})).json()).build; if (!v || v === build) return
     if (sessionStorage.getItem('dr.tried') === v) return   // the page itself is still cached somewhere; try again on the next visit
-    fresh = v; if (room) toast('A new version is ready. It loads when this call ends.', {ms: 9000, action: 'Load now', run: () => { sessionStorage.setItem('dr.back', JSON.stringify({code: room.code, mic: me.mic, cam: me.cam})); update() }}); else if (document.activeElement?.tagName !== 'INPUT') update() } catch {}
+    fresh = v; if (room) toast('A new version is ready. It loads when this call ends.', {ms: 30000, action: 'Load now', run: () => { sessionStorage.setItem('dr.back', JSON.stringify({code: room.code, mic: me.mic, cam: me.cam})); update() }}); else if (document.activeElement?.tagName !== 'INPUT') update() } catch {}
 }
 async function update() { sessionStorage.setItem('dr.tried', fresh); try { await fetch(location.pathname, {cache: 'reload'}) } catch {} location.reload() }
 setInterval(checkUpdate, 60000); document.addEventListener('visibilitychange', () => document.hidden || checkUpdate())
