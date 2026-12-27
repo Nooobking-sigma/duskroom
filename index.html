@@ -1,0 +1,41 @@
+---
+---
+<!doctype html>
+<html lang="en" data-theme="dusk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Duskroom: free video calls with no time limit</title>
+<meta name="description" content="Free group video calls in your browser. No time limit, no account, no download.">
+<meta name="theme-color" content="#17323b">
+<meta name="build" content="{{ site.github.build_revision }}">
+<meta property="og:title" content="Duskroom">
+<meta property="og:description" content="Free group video calls with no time limit. Open the link and you're in.">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css?v={{ site.github.build_revision }}">
+<script type="importmap">{"imports":{
+"#trystero":"./vendor/trystero.js?v={{ site.github.build_revision }}",
+"#config":"./js/config.js?v={{ site.github.build_revision }}",
+"#util":"./js/util.js?v={{ site.github.build_revision }}",
+"#icons":"./js/icons.js?v={{ site.github.build_revision }}",
+"#sounds":"./js/sounds.js?v={{ site.github.build_revision }}",
+"#fx":"./js/fx.js?v={{ site.github.build_revision }}",
+"#media":"./js/media.js?v={{ site.github.build_revision }}",
+"#key":"./js/key.js?v={{ site.github.build_revision }}",
+"#call":"./js/call.js?v={{ site.github.build_revision }}",
+"#board":"./js/board.js?v={{ site.github.build_revision }}",
+"#owner":"./js/owner.js?v={{ site.github.build_revision }}",
+"#console":"./js/console.js?v={{ site.github.build_revision }}",
+"#settings":"./js/settings.js?v={{ site.github.build_revision }}",
+"#facade":"./js/facade.js?v={{ site.github.build_revision }}",
+"#room":"./js/room.js?v={{ site.github.build_revision }}",
+"#app":"./js/app.js?v={{ site.github.build_revision }}"}}</script>
+<script type="module">import '#app'</script>
+</head>
+<body>
+<main id="root"></main>
+<noscript>Duskroom needs JavaScript to run a call.</noscript>
+</body>
+</html>
