@@ -7,6 +7,8 @@ import {loadOwner, isOwner} from '#key'
 import {facade} from '#facade'
 import {openSettings, devicePick, problem} from '#settings'
 import {startRoom} from '#room'
+import {loadRelays} from '#call'
+import {roomCards, roomTheme, rooms, countdown, readPlan} from '#saved'
 import {openProfile, avatar, myProfile} from '#profile'
 
 const root = $('#root')
@@ -27,20 +29,23 @@ setInterval(checkUpdate, 60000); document.addEventListener('visibilitychange', (
 
 // ---- front page
 const FEATURES = [
+  ['Move', 'Six floors in every call. Take the lift, see who’s where, knock on a closed door. Each floor is its own call.'],
+  ['Watch', 'Paste a YouTube link and it plays at the same moment for everyone on the floor.'],
+  ['Compete', 'Draw and guess, trivia, chess and four in a row, with everyone else watching.'],
+  ['Wander', 'Hallway mode: drag your window around, and closer people sound louder.'],
   ['Talk', 'HD video and clear sound, push to talk, noise reduction, and a volume slider for every person.'],
-  ['Share', 'Several screens at once, with sound you can turn down or mute just for you. Files up to 50 MB go straight to the people in the call.'],
-  ['Draw', 'A whiteboard everyone can draw on, saved as a picture when you’re done.'],
-  ['Decide', 'Polls with live results, raised hands in order, reactions.'],
-  ['Play', 'Your own picture, background and colours. Voice changers, camera filters and a soundboard.'],
-  ['Multitask', 'A mini view of the call stays on top when you switch to another tab.'],
-  ['Keep', 'Live captions, recording to your own device, and a chat you can save.']
+  ['Share', 'Several screens at once. Click one to point something out. Files up to 50 MB go straight to the people in the call.'],
+  ['Decide', 'Polls with live results, a whiteboard, raised hands in order, reactions.'],
+  ['Dress up', 'Your own picture, background and colours. Voice changers, camera filters and a soundboard.'],
+  ['Multitask', 'A mini view stays on top when you switch tabs, with any shared screen in it.'],
+  ['Keep', 'Live captions, recording, and a recap of the whole call in one page, all on your own device.']
 ]
 function landing() {
   document.title = `${NAME}: free video calls with no time limit`
   const go = c => { location.hash = c }
   const inp = el('input', {placeholder: 'Call code or link', 'aria-label': 'Call code or link', autocomplete: 'off', spellcheck: false, autocapitalize: 'none'})
   const err = el('p.err', {role: 'alert'})
-  const recent = store.get('recent', [])
+  const mineL = rooms().map(r => r.code), recent = store.get('recent', []).filter(c => !mineL.includes(c)); let saved = roomCards(again); function again() { const n = roomCards(again); saved.replaceWith(n); saved = n }
   root.replaceChildren(el('div.home', {},
     el('section.hero', {},
       el('div.hero-in', {},
@@ -54,14 +59,15 @@ function landing() {
           err,
           recent.length ? el('p.recent', {}, 'Recent: ', recent.slice(0, 3).map(r => el('a', {href: '#' + r}, r))) : null)),
       facade()),
+    saved,
     el('section.about', {},
       el('h2', {}, 'In the call'),
       el('dl', {}, FEATURES.map(([a, b]) => el('div', {}, el('dt', {}, a), el('dd', {}, b)))),
       el('h2', {}, 'Why it’s free'),
       el('p', {}, 'Your video doesn’t pass through a server of ours. Browsers connect straight to each other, and the connection is encrypted. With no server to pay for, there’s nothing to charge you for and no reason to stop the call.'),
-      el('p', {}, 'The trade-off: your device sends a copy to each person, so calls with cameras feel best up to about 8 people. Turn cameras off for bigger groups. A few strict office and school networks block direct connections.'),
+      el('p', {}, 'The trade-off: your device sends a copy to each person on your floor, so a floor with cameras feels best up to about 8 people. Bigger groups can spread out over floors. On strict office, school or mobile networks, the encrypted call goes through a free public relay instead, with smaller video.'),
       el('h2', {}, 'Who can moderate'),
-      el('p', {}, 'The person who runs this site can moderate a call they join. They always show up in the call with an owner badge, and they can never turn on your mic or camera.')),
+      el('p', {}, 'The person who runs this site can moderate a call they join. They always show up in the call with an owner badge, and they can never turn on your mic or camera. They can also name helpers, who can mute people and let people in for that one call.')),
     el('footer', {}, el('span', {}, NAME), el('a', {href: 'vendor/LICENSES.txt'}, 'Licences'))))
 }
 
@@ -97,19 +103,19 @@ async function lobby(code) {
   if (me.mic) await setMic(true); paint(); picks.replaceChildren(...await devicePick(() => paint()))
 }
 async function enter(code, name) {
-  stopPreview?.(); audio(); store.set('recent', [code, ...store.get('recent', []).filter(c => c !== code)].slice(0, 6))
+  stopPreview?.(); audio(); await loadRelays(); store.set('recent', [code, ...store.get('recent', []).filter(c => c !== code)].slice(0, 6))
   room = {code}; Object.assign(room, startRoom(root, code, name, left))
 }
 function left(why, again) {
-  room = null; closeAll(); setTheme(); document.title = NAME
+  room = null; closeAll(); setTheme(); document.title = NAME; const code = location.hash.slice(1)
   if (fresh) { location.hash = ''; return update() }
   if (again) { sessionStorage.setItem('dr.back', JSON.stringify(again)); return location.reload() }
-  const code = location.hash.slice(1)
   root.replaceChildren(el('div.left', {}, el('h1', {}, why || 'You left the call'), el('div.row', {}, el('button.primary.big', {onclick: route}, 'Rejoin'), el('button.big', {onclick: () => { location.hash = '' }}, 'Back to start'))))
 }
 async function route() {
   if (room) { if (location.hash.slice(1) === room.code) return; const r = room; room = null; await r.close(); closeAll(); setTheme() }
-  stopPreview?.(); const code = readCode(location.hash.slice(1))
+  stopPreview?.(); const raw = location.hash.slice(1), plan = readPlan(raw), code = readCode(raw.split('?')[0])
+  if (code && plan && plan.at > Date.now() - 60000) { closeAll(); document.title = plan.title; return countdown(root, plan, () => { location.hash = code }) }
   if (!code) { closeAll(); me.cam = me.mic = true; return landing() }
   if (location.hash.slice(1) !== code) return location.replace('#' + code)
   if (!window.RTCPeerConnection || !navigator.mediaDevices) { root.replaceChildren(el('div.left', {}, el('h1', {}, 'This browser can’t make calls'), el('p', {}, 'Open the link in an up-to-date Chrome, Edge, Firefox or Safari. Links opened inside another app often need “Open in browser”.'))); return }

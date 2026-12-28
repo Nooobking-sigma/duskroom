@@ -17,12 +17,19 @@ Commit to `main`. GitHub Pages publishes the change by itself, usually within a 
 | `js/config.js` | Name, owner public key, optional TURN servers, limits |
 | `js/call.js` | Connecting, media, room rules |
 | `js/room.js` | Call screen |
+| `js/extras.js` | Recording, pointing at a screen, pop-out video, captions, backgrounds panel |
+| `js/floors.js` | The building: floors, doors, knocking |
+| `js/watch.js` | Watch party (YouTube, kept in step) |
+| `js/games.js`, `js/words.js` | Games, and the words and questions they use |
+| `js/sky.js` | The sky behind the call |
+| `js/saved.js` | Saved rooms, planned calls, QR code |
+| `js/recap.js` | The downloadable call recap |
 | `js/owner.js` | Every owner command |
 | `js/console.js` | Owner panel |
 | `js/profile.js` | Profiles: picture, background, colours, effects |
 | `js/mini.js` | Mini view window for when you're on another tab |
 | `js/media.js` | Camera, mic, backgrounds, filters |
-| `css/style.css` | Look and themes |
+| `css/style.css`, `css/more.css` | Look and themes |
 
 ## Owner
 
@@ -32,8 +39,15 @@ In the panel, right-click a command to keep it under the star tab, and use the a
 
 Never commit the owner key file. If it leaks, replace `OWNER_PUB` with a new public key.
 
+Helpers: `/helper @name` lets someone mute people, lower hands and let people in. It is part of the signed room rules and only counts for that person's current connection.
+
+## Floors
+
+Everyone in a call keeps a small data link, but video, sound, chat, games and the whiteboard only go to people on the same floor. That is why a building can hold more people than one floor can.
+
 ## Limits
 
 - Each person sends a copy of their video to everyone else, so about 8 cameras is comfortable.
 - Mini view needs Chrome or Edge on a computer (Document Picture-in-Picture). Opening by itself also needs the browser's automatic picture-in-picture permission. Other browsers pop out one video instead.
-- Some strict networks block direct connections. Adding a TURN server in `js/config.js` fixes that.
+- Some strict networks block direct connections. Those calls go through a free public relay (`TURN` in `js/config.js`), still encrypted, with small video. For a faster one, make a free Metered account and set `TURN_URL`.
+- Closed doors are kept by the people inside: their browsers don't connect to anyone they haven't let in.
