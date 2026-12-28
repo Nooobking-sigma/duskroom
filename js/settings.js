@@ -4,6 +4,8 @@ import {play, audio} from '#sounds'
 import {isOwner, installOwner, removeOwner} from '#key'
 import {THEMES} from '#owner'
 import {canMini} from '#mini'
+import {setTheme} from '#app'
+import {micTest} from '#tools'
 
 export const problem = (k, w) => {
   const n = k === 'mic' ? 'microphone' : 'camera'
@@ -20,28 +22,32 @@ export async function devicePick(done, sink) {
   if (sink && spk.length && 'setSinkId' in HTMLMediaElement.prototype) out.push(select('Speaker', spk, store.get('sink', ''), sink))
   return out
 }
-export async function openSettings(call, hooks = {}) {
-  $('dialog.settings')?.remove()
-  const d = el('dialog.settings', {onclose: () => d.remove(), onclick: e => { if (e.target === d) d.close() }}), own = el('div')
+const SHAPES = {soft: 'Soft', square: 'Square', arch: 'Arched', round: 'Round'}, cap = t => t[0].toUpperCase() + t.slice(1)
+export async function openSettings(call, hooks = {}, start = 'look') {
+  if ($('dialog.settings')) return
+  const d = el('dialog.settings', {onclose: () => setTimeout(() => d.remove(), 260), onclick: e => { if (e.target === d) d.close() }}), own = el('div'), page = el('div.spage'), tabs = el('div.stabs', {role: 'tablist'})
   const key = el('textarea', {rows: 2, placeholder: 'Paste your owner key', spellcheck: false, 'aria-label': 'Owner key'})
   const tryKey = async t => { if (await installOwner(t)) { toast('Owner key works on this device', {ic: 'crown'}); hooks.owner?.(); paintOwn() } else toast('That isn’t the owner key for this site', {kind: 'bad'}) }
   const file = el('input', {type: 'file', accept: '.txt', hidden: true, onchange: async () => file.files[0] && tryKey(await file.files[0].text())})
-  const paintOwn = () => own.replaceChildren(...(isOwner() ? [el('p', {}, 'Owner key is active on this device.'), el('button', {onclick: async () => { await removeOwner(); hooks.ownerOut?.(); paintOwn() }}, 'Remove key')] : [key, el('div.row', {}, el('button', {onclick: () => tryKey(key.value)}, 'Use key'), el('button', {onclick: () => file.click()}, 'Choose key file'), file)]))
+  const paintOwn = () => own.replaceChildren(...(isOwner() ? [el('p', {}, 'Owner key is active on this device.'), el('button', {onclick: async () => { await removeOwner(); hooks.ownerOut?.(); paintOwn() }}, 'Remove key')] : [el('p', {}, 'For the person who runs this site. Your key stays on this device.'), key, el('div.row', {}, el('button', {onclick: () => tryKey(key.value)}, 'Use key'), el('button', {onclick: () => file.click()}, 'Choose key file'), file)]))
   paintOwn()
-  d.append(el('div.dlg-head', {}, el('h2', {}, 'Settings'), el('button.quiet', {icon: 'x', 'aria-label': 'Close', onclick: () => d.close()})),
-    el('div.dlg-body', {},
-      call ? el('section', {}, await devicePick(null, v => call.setSink(v)), el('button', {onclick: () => { audio(); play('ding') }}, 'Test speaker')) : null,
-      el('section', {},
-        toggle('Reduce background noise', me.noise, async v => { me.noise = v; store.set('noise', v); if (call) { await openMic(); setMic(me.mic) } }),
-        toggle('HD camera', me.hd, async v => { me.hd = v; store.set('hd', v); if (call && me.cam) await setCam(true) }),
-        toggle('Mirror my own video', me.mirror, v => { me.mirror = v; store.set('mirror', v); hooks.change?.() }),
-        toggle('Use less data', store.get('lowdata', false), v => { store.set('lowdata', v); call?.tune() }),
-        call ? toggle('Audio only (don’t receive cameras)', call.st.saver, v => call.update({saver: v})) : null,
-        canMini ? toggle('Mini view when I switch tabs', store.get('mini', true), v => { store.set('mini', v); hooks.mini?.(v) }) : null,
-        toggle('Tell me when I talk while muted', store.get('mutedTip', true), v => store.set('mutedTip', v)),
-        toggle('Join and chat sounds', store.get('sfx', true), v => store.set('sfx', v)),
-        select('Colours', THEMES.map(t => [t, t[0].toUpperCase() + t.slice(1)]), store.get('theme', 'dusk'), v => { store.set('theme', v); hooks.theme ? hooks.theme() : document.documentElement.dataset.theme = v })),
-      el('section', {}, el('h3', {}, 'Keyboard'), el('p.keys', {}, [['M', 'mute'], ['V', 'camera'], ['H', 'raise hand'], ['C', 'chat'], ['P', 'people'], ['B', 'whiteboard'], ['F', 'floors'], ['G', 'games'], ['W', 'watch party'], ['L', 'be right back'], ['Hold Space', 'talk while muted']].map(([k, t]) => el('span', {}, el('kbd', {}, k), ' ' + t)))),
-      el('details', {}, el('summary', {}, 'Site owner'), own)))
-  document.body.append(d); d.showModal()
+  const redo = () => hooks.theme ? hooks.theme() : setTheme()
+  const P = {
+    async look() {
+      const themes = el('div.themes'), shapes = el('div.shapes'), acc = el('input', {type: 'color', value: store.get('accent', '') || '#ffc46b', 'aria-label': 'Your own accent colour', oninput: () => { store.set('accent', acc.value); redo(); paint() }})
+      const paint = () => {
+        themes.replaceChildren(...THEMES.map(t => el('button.theme' + (store.get('theme', 'dusk') === t ? '.on' : ''), {'data-theme': t, 'aria-pressed': String(store.get('theme', 'dusk') === t), onclick: () => { store.set('theme', t); redo(); paint() }}, el('span.tsky', {}, el('i'), el('i'), el('i')), el('span', {}, cap(t)))))
+        shapes.replaceChildren(...Object.entries(SHAPES).map(([k, t]) => el('button.shape.s-' + k + (store.get('shape', 'soft') === k ? '.on' : ''), {'aria-pressed': String(store.get('shape', 'soft') === k), onclick: () => { store.set('shape', k); redo(); paint() }}, el('i'), t))); clear.hidden = !store.get('accent', '')
+      }, clear = el('button.link', {onclick: () => { store.del('accent'); redo(); paint() }}, 'Use the theme’s own'); paint()
+      return [el('section', {}, el('h3', {}, 'Colours'), themes), el('section', {}, el('div.pcolor', {}, el('label', {}, acc, el('span', {}, 'Your own accent colour')), clear)), el('section', {}, el('h3', {}, 'Window shape'), shapes)]
+    },
+    async sound() { const test = el('button', {icon: 'mic', onclick: () => micTest(test, call?.sink)}, 'Test my mic'); return [el('section', {}, await devicePick(null, call ? v => call.setSink(v) : null), el('div.row', {}, test, el('button', {icon: 'volume-2', onclick: () => { audio(); play('ding') }}, 'Test speaker'))), el('section', {},
+      toggle('Reduce background noise', me.noise, async v => { me.noise = v; store.set('noise', v); if (call) { await openMic(); setMic(me.mic) } }), toggle('HD camera', me.hd, async v => { me.hd = v; store.set('hd', v); if (call && me.cam) await setCam(true) }), toggle('Mirror my own video', me.mirror, v => { me.mirror = v; store.set('mirror', v); hooks.change?.() }), toggle('Use less data', store.get('lowdata', false), v => { store.set('lowdata', v); call?.tune() }), call ? toggle('Audio only (don’t receive cameras)', call.st.saver, v => call.update({saver: v})) : null)] },
+    async call() { return [el('section', {}, toggle('Hide the controls when I stop moving', store.get('hide', false), v => store.set('hide', v)), canMini ? toggle('Mini view when I switch tabs', store.get('mini', true), v => { store.set('mini', v); hooks.mini?.(v) }) : null, toggle('Tell me when I talk while muted', store.get('mutedTip', true), v => store.set('mutedTip', v)), toggle('Join and chat sounds', store.get('sfx', true), v => store.set('sfx', v)))] },
+    async owner() { return [el('section', {}, own)] }
+  }
+  const go = async k => { [...tabs.children].forEach(b => { const on = b.dataset.t === k; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)) }); const n = await P[k](); page.replaceChildren(...n); page.scrollTop = 0; if (!matchMedia('(prefers-reduced-motion: reduce)').matches) page.animate([{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'none'}], {duration: 240, easing: 'cubic-bezier(.22,1,.36,1)'}) }
+  tabs.append(...[['look', 'palette', 'Look'], ['sound', 'mic', 'Sound and video'], ['call', 'sliders-horizontal', 'In a call'], ['owner', 'crown', 'Site owner']].map(([k, ic, t]) => el('button', {role: 'tab', 'data-t': k, icon: ic, onclick: () => go(k)}, el('span', {}, t))))
+  d.append(el('div.dlg-head', {}, el('h2', {}, 'Settings'), el('button.quiet', {icon: 'x', 'aria-label': 'Close', onclick: () => d.close()})), el('div.sbox', {}, tabs, page))
+  document.body.append(d); await go(start); d.tabIndex = -1; d.showModal(); d.focus()
 }

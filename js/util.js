@@ -57,7 +57,11 @@ let box
 export function toast(text, {ms = 3800, action, run, kind = '', ic} = {}) {
   box ||= document.body.appendChild(el('div#toasts', {role: 'status', 'aria-live': 'polite'}))
   const n = el('div.toast' + (kind ? '.' + kind : ''), {}, ic && iconEl(ic, 18), el('span', {}, text), action && el('button', {onclick: () => { close(); run() }}, action))
-  const close = () => { n.classList.add('out'); setTimeout(() => n.remove(), 220) }
+  let shut = false; const close = () => { if (shut) return; shut = true; n.classList.add('out'); setTimeout(() => n.remove(), 240) }
+  // Flick it to either side to send it away.
+  let x0 = null; n.onpointerdown = e => { if (e.target.closest('button')) return; x0 = e.clientX; n.setPointerCapture(e.pointerId); n.style.transition = 'none' }
+  n.onpointermove = e => { if (x0 == null) return; const d = e.clientX - x0; n.style.translate = d + 'px 0'; n.style.opacity = Math.max(.2, 1 - Math.abs(d) / 260) }
+  n.onpointerup = n.onpointercancel = e => { if (x0 == null) return; const d = e.clientX - x0; x0 = null; n.style.transition = ''; if (Math.abs(d) > 70) n.style.setProperty('--tx', Math.sign(d) * 320 + 'px'); n.style.translate = n.style.opacity = ''; if (Math.abs(d) > 70) close() }
   box.append(n); while (box.children.length > 4) box.firstChild.remove()
   if (ms) setTimeout(close, ms)
   return close

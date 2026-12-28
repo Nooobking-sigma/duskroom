@@ -40,8 +40,8 @@ export function showCard(p, name, uid, status) {
   document.querySelector('dialog.pcard')?.remove()
   const top = el('div.pbanner', {style: `--h:${hue(uid || name)}`}), b = backing(p); if (b) top.style.background = b
   if (p.bg === 'image' && p.img) top.append(el('img.bgimg', {src: p.img, alt: ''})); if (p.scene !== 'none') top.append(el('div.scene.sc-' + p.scene))
-  const d = el('dialog.pcard', {onclose: () => d.remove(), onclick: e => { if (e.target === d) d.close() }}, top, avatar(p, name, uid, '.xl'), el('div.pinfo', {}, nameStyle(el('h2', {}, name), p), status ? el('p.dim', {}, status) : null, p.bio ? el('p.pbio', {}, p.bio) : null, el('button', {onclick: () => d.close()}, 'Close')))
-  document.body.append(d); d.showModal()
+  const d = el('dialog.pcard', {onclose: () => setTimeout(() => d.remove(), 260), onclick: e => { if (e.target === d) d.close() }}, top, avatar(p, name, uid, '.xl'), el('div.pinfo', {}, nameStyle(el('h2', {}, name), p), status ? el('p.dim', {}, status) : null, p.bio ? el('p.pbio', {}, p.bio) : null, el('button', {onclick: () => d.close()}, 'Close')))
+  document.body.append(d); d.tabIndex = -1; d.showModal(); d.focus()
 }
 
 // ---- pictures: shrunk here before anyone receives them
@@ -84,6 +84,6 @@ export function openProfile(hooks = {}) {
       el('button.link', {type: 'button', onclick: () => { p = {...DEF}; put({}, true) }}, 'Reset to the plain look'))
   }
   const pushName = () => { const v = name.trim(); if (!v) return; const r = hooks.setName ? hooks.setName(v) : (store.set('name', v), v); if (r && r !== v) { name = r; build(); show() } }
-  const d = el('dialog.profile', {onclose: () => { clearTimeout(form.t); pushName(); if (hooks.setStatus) hooks.setStatus((hooks.status || '').trim()); d.remove() }, onclick: e => { if (e.target === d) d.close() }}, el('div.dlg-head', {}, el('h2', {}, 'Your profile'), el('button.primary', {onclick: () => d.close()}, 'Done')), el('div.pbody', {}, el('div.pside', {}, prev, el('p.hint', {}, 'This shows when your camera is off, and next to your name. It stays on this device and goes only to people in your calls.')), form))
-  build(); show(); document.body.append(d); d.showModal()
+  const d = el('dialog.profile', {onclose: () => { clearTimeout(form.t); pushName(); if (hooks.setStatus) hooks.setStatus((hooks.status || '').trim()); setTimeout(() => d.remove(), 260) }, onclick: e => { if (e.target === d) d.close() }}, el('div.dlg-head', {}, el('h2', {}, 'Your profile'), el('button.primary', {onclick: () => d.close()}, 'Done')), el('div.pbody', {}, el('div.pside', {}, prev, el('p.hint', {}, 'This shows when your camera is off, and next to your name. It stays on this device and goes only to people in your calls.')), form))
+  build(); show(); document.body.append(d); d.tabIndex = -1; d.showModal(); d.focus()
 }
