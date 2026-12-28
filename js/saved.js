@@ -5,7 +5,7 @@ import {THEMES} from '#owner'
 const cap = s => s[0].toUpperCase() + s.slice(1), base = () => location.href.split('#')[0]
 export const rooms = () => store.get('rooms', []).filter(r => r && readCode(r.code) === r.code)
 export const roomTheme = code => rooms().find(r => r.code === code)?.theme || ''
-const modal = (title, ...k) => { const d = el('dialog', {onclose: () => d.remove(), onclick: e => { if (e.target === d) d.close() }}); d.append(el('div.dlg-head', {}, el('h2', {}, title), el('button.quiet', {icon: 'x', 'aria-label': 'Close', onclick: () => d.close()})), el('div.dlg-body', {}, ...k)); document.body.append(d); d.showModal(); return d }
+const modal = (title, ...k) => { const d = el('dialog', {onclose: () => setTimeout(() => d.remove(), 260), onclick: e => { if (e.target === d) d.close() }}); d.append(el('div.dlg-head', {}, el('h2', {}, title), el('button.quiet', {icon: 'x', 'aria-label': 'Close', onclick: () => d.close()})), el('div.dlg-body', {}, ...k)); document.body.append(d); d.tabIndex = -1; d.showModal(); d.focus(); return d }
 const field = (t, n) => el('label.field', {}, el('span', {}, t), n)
 
 export function editRoom(r = {}, done) {
@@ -41,4 +41,4 @@ export function countdown(root, plan, join) {
   const tick = () => { if (!n.isConnected) return clearInterval(t); const s = Math.ceil((plan.at - Date.now()) / 1000); if (s <= 0) { big.textContent = 'It’s time'; go.textContent = 'Join the call'; go.classList.add('primary'); return clearInterval(t) } const d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60, z = v => String(v).padStart(2, '0'); big.textContent = d ? `${d} day${d > 1 ? 's' : ''} ${z(h)}:${z(m)}:${z(s % 60)}` : `${z(h)}:${z(m)}:${z(s % 60)}` }
   root.replaceChildren(n); const t = setInterval(tick, 500); tick()
 }
-export function showQr(code) { const q = qrcode(0, 'M'); q.addData(base() + '#' + code); q.make(); const m = q.getModuleCount(); let d = ''; for (let r = 0; r < m; r++) for (let c = 0; c < m; c++) if (q.isDark(r, c)) d += `M${c + 4} ${r + 4}h1v1h-1z`; const b = el('div.qr'); b.innerHTML = `<svg viewBox="0 0 ${m + 8} ${m + 8}" role="img" aria-label="QR code for this call" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#17323b"/></svg>`; modal('Join on a phone', b, el('p', {}, 'Point a phone camera at this to open the call.')) }
+export function qrSvg(link) { const q = qrcode(0, 'M'); q.addData(link); q.make(); const m = q.getModuleCount(); let d = ''; for (let r = 0; r < m; r++) for (let c = 0; c < m; c++) if (q.isDark(r, c)) d += `M${c + 4} ${r + 4}h1v1h-1z`; return `<svg viewBox="0 0 ${m + 8} ${m + 8}" role="img" aria-label="QR code for this call" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#17323b"/></svg>` }

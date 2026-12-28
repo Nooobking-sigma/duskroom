@@ -4,7 +4,7 @@ import {store, pick, shuffle, dur, clock, download, str} from '#util'
 import {EFFECTS} from '#fx'
 import {SOUND_NAMES, AMBIENCE, VOICES} from '#sounds'
 
-export const THEMES = ['dusk', 'morning', 'midnight', 'forest', 'sea', 'rose', 'arcade', 'paper']
+export const THEMES = ['dusk', 'morning', 'midnight', 'forest', 'sea', 'rose', 'arcade', 'paper', 'ember', 'aurora', 'blossom', 'mint']
 export const LAYOUTS = ['auto', 'grid', 'speaker', 'sidebar']
 export const LOOKS = {flip: 'Upside down', mirror: 'Mirrored', gray: 'Black and white', sepia: 'Old photo', invert: 'Negative', blur: 'Blurred', pixel: 'Pixel grid', hue: 'Colour cycle', bright: 'Overexposed', dark: 'Lights off', spin: 'Spinning', wobble: 'Wobbling', bounce: 'Bouncing', float: 'Floating', shake: 'Shaking', glitch: 'Glitching', zoom: 'Zoomed in', stretch: 'Stretched', squish: 'Squished', round: 'Round window', tilt: 'Tilted', rainbow: 'Rainbow frame', gold: 'Gold frame', fire: 'Fire frame', ice: 'Ice frame', neon: 'Neon frame', tv: 'Old TV lines'}
 const COLORS = {red: '#d4574e', orange: '#e58a3c', amber: '#ffc46b', yellow: '#f2d64b', green: '#6fae63', teal: '#4fa9a2', blue: '#5b8fc9', purple: '#9a78c2', pink: '#e08aa6', white: '#f6f0e2', black: '#14191b'}
@@ -184,7 +184,7 @@ export function makeOwner(x) {
   cmd(B, 'helper @who', 'Let someone mute people, lower hands and let people in, for this call only', (a, t) => { const l = t.filter(u => !u.me); c.setPolicy(p => { p.helpers = [...(p.helpers || []).filter(h => !l.some(u => u.id === h.id)), ...l.map(u => ({id: u.id, uid: u.uid}))].slice(-20) }); return l.length ? `${names(l)} can help now` : 'You already have every power' })
   cmd(B, 'unhelper [@who]', 'Take helper powers back, from one person or all', (a, t) => { c.setPolicy(p => { p.helpers = t.length ? (p.helpers || []).filter(h => !t.some(u => u.id === h.id)) : [] }); return 'Helper powers removed' })
   cmd(B, 'hallway [on|off]', 'Closer windows sound louder, for everyone', a => { const v = onoff(a[0], c.hall); c.command('hall', {on: v}); return v ? 'Hallway mode on' : 'Hallway mode off' })
-  cmd(B, 'sky weather', 'Pick the sky for everyone: clear, rain, snow, fog, off, or mine for each their own', a => { need(['clear', 'rain', 'snow', 'fog', 'off', 'mine'].includes(a[0]), 'Sky: clear, rain, snow, fog, off, mine'); set('sky', a[0] === 'mine' ? '' : a[0]); return `Sky: ${a[0]}` }, {opts: ['clear', 'rain', 'snow', 'fog', 'off', 'mine']})
+  cmd(B, 'sky weather', 'Pick the sky for everyone: clear, rain, storm, snow, fog, aurora, fireflies, petals, off, or mine for each their own', a => { need(['clear', 'rain', 'storm', 'snow', 'fog', 'aurora', 'fireflies', 'petals', 'off', 'mine'].includes(a[0]), 'Sky: clear, rain, storm, snow, fog, aurora, fireflies, petals, off, mine'); set('sky', a[0] === 'mine' ? '' : a[0]); return `Sky: ${a[0]}` }, {opts: ['clear', 'rain', 'storm', 'snow', 'fog', 'aurora', 'fireflies', 'petals', 'off', 'mine']})
   cmd(B, 'watch link', 'Play a YouTube video for everyone on your floor', (a, t, r) => { ui.watch(need(r, 'Paste a YouTube link')); return 'Starting the video' })
   cmd(B, 'endwatch', 'Stop the watch party on your floor', () => { ui.endWatch(); return 'Stopped' })
   cmd(B, 'game name', 'Start a game on your floor: draw, trivia, chess, four', a => { need(['draw', 'trivia', 'chess', 'four'].includes(a[0]), 'Games: draw, trivia, chess, four'); ui.game(a[0]); return 'Game started' }, {opts: ['draw', 'trivia', 'chess', 'four']})

@@ -22,7 +22,7 @@ export function makeCall(code, on) {
   const relays = store.get('relays', null)
   const room = joinRoom({appId: APP_ID, password: code, maxReceiveBytes: (MAX_FILE_MB + 5) * 1048576, relayConfig: relays ? {urls: relays, warnOnRelayFailure: false} : {redundancy: 7, warnOnRelayFailure: false}, ...(relay.length ? {turnConfig: relay} : {})}, code)
   const c = {code, room, peers: new Map(), self: null, uid: null, policy: blankPolicy(), signed: null, start: Date.now(), st: {}, screen: null, deaf: false, sink: store.get('sink', ''), dead: false, ok: new Set(), extra: new Set(), gave: new Set(), moving: false, hall: false}
-  const acts = {}; for (const n of ['st', 'chat', 'react', 'own', 'cmd', 'pol', 'brd', 'poll', 'cap', 'typ', 'snd', 'file', 'prof', 'mx', 'flr', 'wt', 'gm', 'pos', 'ping', 'hlp']) acts[n] = room.makeAction('dr-' + n)
+  const acts = {}; for (const n of ['st', 'chat', 'react', 'own', 'cmd', 'pol', 'brd', 'poll', 'cap', 'typ', 'snd', 'file', 'prof', 'mx', 'flr', 'wt', 'gm', 'pos', 'ping', 'hlp', 'fun']) acts[n] = room.makeAction('dr-' + n)
   const send = (n, d, to) => { if (c.dead) return; const o = {}; if (to) o.target = to; else { o.target = [...c.peers.values()].filter(p => p.linked).map(p => p.id); if (!o.target.length) return } return acts[n].send(d, o).catch(() => {}) }
   const sendAll = (n, d) => { const t = [...c.peers.keys()]; return t.length && !c.dead ? acts[n].send(d, {target: t}).catch(() => {}) : null }
   c.send = send
@@ -102,6 +102,7 @@ export function makeCall(code, on) {
   recv('wt', (d, p) => { if (!c.policy.watchLock || p.owner || ['snap', 'tick'].includes(obj(d).op)) on.watch(obj(d), p) })
   recv('gm', (d, p) => on.game(obj(d), p))
   recv('pos', (d, p) => { p.st.pos = spot(d); c.mix(); on.moved(p) })
+  recv('fun', (d, p) => on.fun(obj(d), p))
   recv('ping', (d, p) => { d = obj(d); on.ping({id: str(d.id, 80), x: clamp(+d.x || 0, 0, 1), y: clamp(+d.y || 0, 0, 1)}, p) })
   recv('hlp', (d, p) => {
     if (p.blocked || c.standing(p.uid, p.owner) !== 'in' || !c.helper(p)) return; d = obj(d); const uid = str(d.uid, 80)
@@ -112,7 +113,7 @@ export function makeCall(code, on) {
   acts.file.onReceive(({byteLength, peerId}) => byteLength <= MAX_FILE_MB * 1048576 && !!c.peers.get(peerId)?.linked && (!c.policy.fileLock || c.peers.get(peerId).owner))
   acts.file.onReceiveProgress((v, {peerId, metadata}) => { const p = c.peers.get(peerId); if (p?.linked) on.fileProgress(v, p, obj(metadata)) })
   recv('file', (d, p, x) => { if (!c.policy.fileLock || p.owner) on.file(d, p, obj(x.metadata)) })
-  c.sendFile = (f, meta, onProgress) => acts.file.send(f, {target: c.all().map(p => p.id), metadata: meta, onProgress})
+  c.sendFile = (f, meta, onProgress, to) => acts.file.send(f, {target: to ? [to] : c.all().map(p => p.id), metadata: meta, onProgress})
 
   // ---- room rules: signed by the owner, kept and passed on by everyone, so they hold even when the owner has left
   async function takePolicy(m, saved) {
