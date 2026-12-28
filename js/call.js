@@ -66,7 +66,7 @@ export function makeCall(code, on) {
   c.go = f => { if (f === here()) return; if (c.screen) c.unshare(); c.moving = true; c.ok = new Set(c.people().filter(p => at(p) === f).map(p => p.id)); Object.assign(c.st, {floor: f, door: false, hand: 0}); access(); c.moving = false; c.update({}) }
 
   // ---- people
-  const P = (id, uid) => { let p = c.peers.get(id); if (!p) c.peers.set(id, p = {id, uid, st: {}, owner: false, vol: 1, svol: 1, prof: PLAIN, level: 0, joined: Date.now(), linked: false, blocked: store.get('blocked', []).includes(uid)}); return p }
+  const P = (id, uid) => { let p = c.peers.get(id); if (!p) c.peers.set(id, p = {id, uid, st: {}, owner: false, vol: clamp(+store.get('vols', {})[uid] || (store.get('vols', {})[uid] === 0 ? 0 : 1), 0, 2), svol: 1, prof: PLAIN, level: 0, joined: Date.now(), linked: false, blocked: store.get('blocked', []).includes(uid)}); return p }
   room.onPeerJoin(async ({peerId, userId}) => {
     const p = P(peerId, userId); await c.ready
     if (c.signed) send('pol', c.signed, peerId)
@@ -153,11 +153,13 @@ export function makeCall(code, on) {
       if (!p.audio) continue
       const quiet = c.deaf || p.muted || p.blocked || !p.linked || !p.st.mic || c.rule(p.uid).mic || pol.solo?.length && !pol.solo.includes(p.uid) && !p.owner
       const duck = pol.priority && pol.priority !== p.uid && [...c.peers.values()].some(q => q.uid === pol.priority && q.level > .08) ? .25 : 1
-      const v = quiet ? 0 : clamp(p.vol * duck * (c.hall ? p.prox ?? 1 : 1), 0, 1), look = c.look(p.uid).voice || 'none', name = look === 'none' && !volumeWorks && v > 0 && v < 1 ? 'plain' : look
+      const v = quiet ? 0 : clamp(p.vol * duck * (c.hall ? p.prox ?? 1 : 1), 0, 2), look = c.look(p.uid).voice || 'none', name = look === 'none' && (v > 1 || !volumeWorks && v > 0 && v < 1) ? 'plain' : look
       if (name !== (p.fxName || 'none') && p.src) { p.fx?.stop(); p.fx = null; p.src.connect(p.an); if (name !== 'none') { const g = audio().createGain(); p.fx = voiceFx(audio(), p.src, name); p.src.connect(p.an); p.fx.out.connect(g); g.connect(audio().destination); p.fxGain = g } p.fxName = name }
       p.audio.volume = p.fx ? 0 : v; p.audio.muted = !!p.fx || v === 0; if (p.fx) p.fxGain.gain.value = v
     }
   }
+  // How loud you set someone is remembered for the next call with them.
+  c.setVol = (p, v) => { p.vol = clamp(v, 0, 2); const l = store.get('vols', {}); if (p.vol === 1) delete l[p.uid]; else l[p.uid] = +p.vol.toFixed(2); const k = Object.keys(l); if (k.length > 200) delete l[k[0]]; store.set('vols', l); c.mix() }
   c.setSink = id => { c.sink = id; store.set('sink', id); for (const p of c.peers.values()) p.audio?.setSinkId?.(id).catch(() => {}) }
   c.levels = () => { for (const p of c.peers.values()) { let l = 0; if (p.an && p.st.mic && !c.rule(p.uid).mic) { p.an.getByteTimeDomainData(p.buf); let s = 0; for (const v of p.buf) s += (v - 128) ** 2; l = Math.min(1, Math.sqrt(s / p.buf.length) / 32) } p.level = Math.max(l, p.level * .72) } }
 
