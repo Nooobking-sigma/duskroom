@@ -29,3 +29,9 @@ export function makeBoard(sendOp, canDraw) {
     save() { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; const x = c.getContext('2d'); x.fillStyle = '#fbf6ea'; x.fillRect(0, 0, c.width, c.height); x.drawImage(cv, 0, 0); c.toBlob(b => download(b, 'whiteboard.png')) }
   }
 }
+// The board as a window in the call, with its row of pens.
+export function boardTile(board, allowed) {
+  const cs = ['#1d3a44', '#d4574e', '#e58a3c', '#4f8a57', '#3f7fb5', '#8a5fb0'], tools = el('div.tools'), paint = () => tools.replaceChildren(...cs.map(k => el('button.sw' + (!board.tool.e && board.tool.c === k ? '.on' : ''), {style: `--c:${k}`, 'aria-label': 'Pen colour', onclick: () => { board.tool.c = k; board.tool.e = false; paint() }})), ...[3, 7, 14].map(w => el('button.wd' + (board.tool.w === w ? '.on' : ''), {'aria-label': 'Pen size ' + w, onclick: () => { board.tool.w = w; paint() }}, el('i', {style: `width:${w + 3}px;height:${w + 3}px`}))),
+    el('button' + (board.tool.e ? '.on' : ''), {icon: 'eraser', title: 'Eraser', 'aria-label': 'Eraser', onclick: () => { board.tool.e = !board.tool.e; paint() }}), el('button', {icon: 'undo-2', title: 'Undo', 'aria-label': 'Undo', onclick: board.undo}), el('button', {icon: 'trash-2', title: 'Clear', 'aria-label': 'Clear board', onclick: () => allowed('boardLock', 'drawing') && board.clear()}), el('button', {icon: 'download', title: 'Save picture', 'aria-label': 'Save picture', onclick: board.save}))
+  paint(); return el('div.tile.wb', {}, el('div.pane', {}, board.cv), tools)
+}
