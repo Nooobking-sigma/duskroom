@@ -15,14 +15,14 @@ const BALL = ['Yes, clearly.', 'No chance.', 'Ask again after snacks.', 'It look
 const ASK = ['What’s the best thing you ate this week?', 'What would you do with an extra hour every day?', 'Which game could you play forever?', 'What’s a small thing that annoys you a lot?', 'If you could live anywhere for a year, where?', 'What’s the last thing that made you laugh?', 'Which song is stuck in your head?', 'What did you want to be when you were little?', 'What’s your most useless talent?', 'Morning or night?']
 const DARE = ['show the nearest object to your left', 'talk like a robot for one minute', 'do your best animal sound', 'name five countries in five seconds', 'say the alphabet backwards, as far as you can', 'speak only in questions until your next turn', 'give the person who talks next a compliment', 'do your best villain laugh']
 
-export const GROUPS = ['People', 'Room', 'Say', 'Chat', 'Look', 'Voice and sound', 'Effects', 'Games', 'Tools']
+export const GROUPS = ['People', 'Room', 'Building', 'Say', 'Chat', 'Look', 'Voice and sound', 'Effects', 'Games', 'Tools']
 export const COMMANDS = []
 const cmd = (g, use, d, f, o = {}) => { const [n, ...rest] = use.split(' '); const names = n.split('|'); COMMANDS.push({g, n: names[0], al: names.slice(1), use: rest.join(' '), d, f, who: rest.some(r => r.includes('@who')) && !rest.includes('[@who]'), ...o}) }
 
 export function makeOwner(x) {
   const {c, ui} = x, macros = store.get('macros', {party: 'theme arcade; disco on; confetti; sound tada', calm: 'disco off; theme dusk; clearfx; ambience rain', focus: 'muteall; lockchat; lockreact; layout speaker', reset: 'clearlooks; clearfx; unlockall; theme dusk; layout auto; ambience off; disco off; unbanner; untitle; unspotlight; unsolo'}), jobs = new Map(); let jobId = 0
   COMMANDS.length = 0
-  const everyone = () => [{id: c.self, uid: c.uid, name: ui.myName(), me: true}, ...c.all().map(p => ({id: p.id, uid: p.uid, name: ui.nameOf(p), p}))]
+  const everyone = () => [{id: c.self, uid: c.uid, name: ui.myName(), me: true}, ...c.people().map(p => ({id: p.id, uid: p.uid, name: ui.nameOf(p), p}))]
   const others = () => everyone().filter(t => !t.me)
   const ids = t => t.map(p => p.id), names = t => t.length > 3 ? t.length + ' people' : t.map(p => p.me ? 'you' : p.name).join(', ')
   const rule = (t, k, v) => c.setPolicy(p => t.forEach(u => { (p.restrict[u.uid] ||= {})[k] = v }))
@@ -88,7 +88,7 @@ export function makeOwner(x) {
   cmd('Room', 'unpriority', 'Remove priority speaker', () => { set('priority', null); return 'Priority off' })
   cmd('Room', 'hide @who', 'Hide someone’s tile for everyone', (a, t) => { look(t, 'hidden', true); return `Hid ${names(t)}` })
   cmd('Room', 'show [@who]', 'Bring hidden tiles back', (a, t) => { look(t.length ? t : everyone(), 'hidden', false); return 'Shown' })
-  for (const [k, n, d] of [['chatLock', 'chat', 'chat'], ['shareLock', 'share', 'screen sharing'], ['reactLock', 'react', 'reactions'], ['soundLock', 'sounds', 'the soundboard'], ['boardLock', 'board', 'whiteboard drawing'], ['fileLock', 'files', 'file sending'], ['pollLock', 'polls', 'making polls'], ['handLock', 'hands', 'raising hands'], ['nameLock', 'names', 'changing names'], ['micLock', 'mics', 'unmuting'], ['profLock', 'profiles', 'custom pictures and backgrounds']]) {
+  for (const [k, n, d] of [['chatLock', 'chat', 'chat'], ['shareLock', 'share', 'screen sharing'], ['reactLock', 'react', 'reactions'], ['soundLock', 'sounds', 'the soundboard'], ['boardLock', 'board', 'whiteboard drawing'], ['fileLock', 'files', 'file sending'], ['pollLock', 'polls', 'making polls'], ['handLock', 'hands', 'raising hands'], ['nameLock', 'names', 'changing names'], ['micLock', 'mics', 'unmuting'], ['profLock', 'profiles', 'custom pictures and backgrounds'], ['gameLock', 'games', 'starting games'], ['watchLock', 'watch', 'changing the watch party'], ['floorLock', 'floors', 'changing floors']]) {
     cmd('Room', 'lock' + n, `Turn off ${d} for everyone but you`, () => { set(k, true); if (k === 'micLock') c.command('force', {what: 'mic'}, ids(others())); if (k === 'shareLock') c.command('force', {what: 'share'}, ids(others())); return `Locked ${d}` })
     cmd('Room', 'unlock' + n, `Allow ${d} again`, () => { set(k, false); return `Unlocked ${d}` })
   }
@@ -175,6 +175,21 @@ export function makeOwner(x) {
   // ---- Tools
   function later(s, f, d) { const id = ++jobId, t = setTimeout(() => { jobs.delete(id); f() }, s * 1000); jobs.set(id, {d, stop: () => clearTimeout(t)}); return id }
   function every(s, f, d) { const id = ++jobId, t = setInterval(f, s * 1000); jobs.set(id, {d, stop: () => clearInterval(t)}); return id }
+  // ---- The building
+  const B = 'Building', FL = ['lobby', 'lounge', 'study', 'game', 'cinema', 'rooftop'], level = w => { const k = String(w || '').toLowerCase(), i = /^[1-6]$/.test(k) ? k - 1 : FL.findIndex(f => k && f.startsWith(k)); if (i < 0) throw Error('Floors: ' + FL.join(', ')); return i }
+  cmd(B, 'floor @who name', 'Move someone to a floor: ' + FL.join(', '), (a, t) => { const f = level(a[0]); c.command('floor', {f}, ids(t)); return `Moved ${names(t)} to ${ui.floorName(f)}` }, {opts: FL})
+  cmd(B, 'gather', 'Bring everyone to the floor you’re on', () => { c.command('floor', {f: c.st.floor || 0}, ids(others())); return 'Everyone is on their way' })
+  cmd(B, 'scatter [floors]', 'Send people to random floors in even groups. Default 2', a => { const n = Math.max(2, Math.min(6, parseInt(a[0]) || 2)); shuffle(everyone()).forEach((p, i) => c.command('floor', {f: i % n}, [p.id])); return `Split over ${n} floors` })
+  cmd(B, 'floorname floor new name', 'Rename a floor for this call', (a, t, r) => { const f = level(a[0]), n = str(r.split(' ').slice(1).join(' '), 24); c.setPolicy(p => { (p.floors ||= {})[f] = n }); return n ? `Renamed to ${n}` : 'Name is back to normal' })
+  cmd(B, 'helper @who', 'Let someone mute people, lower hands and let people in, for this call only', (a, t) => { const l = t.filter(u => !u.me); c.setPolicy(p => { p.helpers = [...(p.helpers || []).filter(h => !l.some(u => u.id === h.id)), ...l.map(u => ({id: u.id, uid: u.uid}))].slice(-20) }); return l.length ? `${names(l)} can help now` : 'You already have every power' })
+  cmd(B, 'unhelper [@who]', 'Take helper powers back, from one person or all', (a, t) => { c.setPolicy(p => { p.helpers = t.length ? (p.helpers || []).filter(h => !t.some(u => u.id === h.id)) : [] }); return 'Helper powers removed' })
+  cmd(B, 'hallway [on|off]', 'Closer windows sound louder, for everyone', a => { const v = onoff(a[0], c.hall); c.command('hall', {on: v}); return v ? 'Hallway mode on' : 'Hallway mode off' })
+  cmd(B, 'sky weather', 'Pick the sky for everyone: clear, rain, snow, fog, off, or mine for each their own', a => { need(['clear', 'rain', 'snow', 'fog', 'off', 'mine'].includes(a[0]), 'Sky: clear, rain, snow, fog, off, mine'); set('sky', a[0] === 'mine' ? '' : a[0]); return `Sky: ${a[0]}` }, {opts: ['clear', 'rain', 'snow', 'fog', 'off', 'mine']})
+  cmd(B, 'watch link', 'Play a YouTube video for everyone on your floor', (a, t, r) => { ui.watch(need(r, 'Paste a YouTube link')); return 'Starting the video' })
+  cmd(B, 'endwatch', 'Stop the watch party on your floor', () => { ui.endWatch(); return 'Stopped' })
+  cmd(B, 'game name', 'Start a game on your floor: draw, trivia, chess, four', a => { need(['draw', 'trivia', 'chess', 'four'].includes(a[0]), 'Games: draw, trivia, chess, four'); ui.game(a[0]); return 'Game started' }, {opts: ['draw', 'trivia', 'chess', 'four']})
+  cmd(B, 'endgame', 'End the game on your floor', () => { ui.endGame(); return 'Game over' })
+
   cmd('Tools', 'help [command]', 'List commands or explain one', a => { if (!a[0]) return COMMANDS.length + ' commands. Type / and keep typing to search, or use the tabs.'; const m = find(a[0].replace('/', '')); return m ? `/${m.n} ${m.use}\n${m.d}` : 'No such command' })
   cmd('Tools', 'after time command', 'Run a command later, like /after 5m /endcall', (a, t, r, raw) => { const m = /^(\S+)\s+(.+)$/.exec(raw), s = m && secs(m[1]); need(s, 'Like: /after 30s /confetti'); later(s, () => run(m[2], true), m[2]); return `In ${dur(s)}: ${m[2]}` }, {rawArgs: 1})
   cmd('Tools', 'every time command', 'Repeat a command until /stopall', (a, t, r, raw) => { const m = /^(\S+)\s+(.+)$/.exec(raw), s = m && secs(m[1]); need(s >= 3, 'At least 3s, like: /every 1m /airhorn'); every(s, () => run(m[2], true), m[2]); return `Every ${dur(s)}: ${m[2]}` }, {rawArgs: 1})
