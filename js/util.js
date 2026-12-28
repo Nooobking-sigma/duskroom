@@ -47,7 +47,7 @@ export function newCode() {
 }
 // Accepts a full link, a code with or without dashes, or a custom name of 6+ characters.
 export function readCode(t) {
-  t = String(t || '').trim(); const i = t.lastIndexOf('#'); if (i >= 0) t = t.slice(i + 1)
+  t = String(t || '').trim(); const i = t.lastIndexOf('#'); if (i >= 0) t = t.slice(i + 1); t = t.split('?')[0]
   t = t.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '')
   if (/^[a-z]{10}$/.test(t)) t = `${t.slice(0, 3)}-${t.slice(3, 7)}-${t.slice(7)}`
   return t.length >= 6 && t.length <= 48 ? t : ''

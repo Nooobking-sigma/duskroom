@@ -41,7 +41,7 @@ export async function openSettings(call, hooks = {}) {
         toggle('Tell me when I talk while muted', store.get('mutedTip', true), v => store.set('mutedTip', v)),
         toggle('Join and chat sounds', store.get('sfx', true), v => store.set('sfx', v)),
         select('Colours', THEMES.map(t => [t, t[0].toUpperCase() + t.slice(1)]), store.get('theme', 'dusk'), v => { store.set('theme', v); hooks.theme ? hooks.theme() : document.documentElement.dataset.theme = v })),
-      el('section', {}, el('h3', {}, 'Keyboard'), el('p.keys', {}, [['M', 'mute'], ['V', 'camera'], ['H', 'raise hand'], ['C', 'chat'], ['P', 'people'], ['B', 'whiteboard'], ['Hold Space', 'talk while muted']].map(([k, t]) => el('span', {}, el('kbd', {}, k), ' ' + t)))),
+      el('section', {}, el('h3', {}, 'Keyboard'), el('p.keys', {}, [['M', 'mute'], ['V', 'camera'], ['H', 'raise hand'], ['C', 'chat'], ['P', 'people'], ['B', 'whiteboard'], ['F', 'floors'], ['G', 'games'], ['W', 'watch party'], ['L', 'be right back'], ['Hold Space', 'talk while muted']].map(([k, t]) => el('span', {}, el('kbd', {}, k), ' ' + t)))),
       el('details', {}, el('summary', {}, 'Site owner'), own)))
   document.body.append(d); d.showModal()
 }
