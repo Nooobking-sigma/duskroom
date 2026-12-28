@@ -16,14 +16,17 @@ export function makeMini(x) {
   function paint() {
     if (!win) return
     const s = x.state(); set('mic', s.mic ? 'mic' : 'mic-off', s.mic ? 'Mute' : 'Unmute', s.mic ? '' : 'off'); set('cam', s.cam ? 'video' : 'video-off', s.cam ? 'Turn camera off' : 'Turn camera on', s.cam ? '' : 'off'); set('hand', 'hand', s.hand ? 'Lower hand' : 'Raise hand', s.hand ? 'on' : '')
-    const W = win.innerWidth, H = Math.max(60, win.innerHeight - 54), all = x.list(), room = clamp(Math.floor(W * H / 26000), 1, 9), shown = all.slice(0, room), n = shown.length
+    const W = win.innerWidth, H = Math.max(60, win.innerHeight - 54), all = x.list(), room = clamp(Math.floor(W * H / 26000), 1, 9), room1 = all.slice(0, room); let shown = room1, n = shown.length
     let best = [0, 1]; for (let k = 1; k <= n; k++) { const r = Math.ceil(n / k), w = Math.min(W / k, H / r * 16 / 9), a = w * w; if (a > best[0]) best = [a, k] }
-    stage.style.gridTemplateColumns = `repeat(${best[1]},1fr)`
+    // A shared screen gets the big spot, with people in a row under it.
+    const scr = shown[0]?.screen; if (scr) { shown = all.slice(0, 1 + clamp(Math.floor(W / 84), 1, 5)); n = shown.length } const people = n - 1
+    stage.classList.toggle('withscr', !!scr); stage.style.gridTemplateColumns = scr ? `repeat(${Math.max(1, people)},minmax(0,1fr))` : `repeat(${best[1]},1fr)`; stage.style.gridTemplateRows = scr && people ? `minmax(0,1fr) ${Math.round(Math.max(44, H * .24))}px` : ''
     for (const p of shown) {
       let t = cells.get(p.id); if (!t) { t = {vid: el('video', {autoplay: true, playsInline: true, muted: true}), dark: el('div.dark'), nm: el('span')}; t.n = el('div.mini-cell', {}, t.dark, t.vid, t.nm); cells.set(p.id, t) }
       if (p.track && t.track !== p.track) { t.track = p.track; t.vid.srcObject = new MediaStream([p.track]) } if (p.track && t.vid.paused) t.vid.play().catch(() => {})
       t.vid.hidden = !p.track; t.n.classList.toggle('talk', !!p.talk); t.n.classList.toggle('scr', !!p.screen); t.vid.classList.toggle('mirror', !!p.mirror)
       if (t.prof !== p.prof || t.name !== p.name) { t.prof = p.prof; t.name = p.name; t.nm.textContent = p.name; t.n.style.setProperty('--h', p.hue); dress(t.dark, p.prof, p.name, p.uid) }
+      t.n.style.gridColumn = p === shown[0] && p.screen ? '1/-1' : ''
     }
     for (const [id, t] of cells) if (!shown.some(p => p.id === id)) { t.vid.srcObject = null; t.n.remove(); cells.delete(id) }
     shown.forEach((p, i) => { const t = cells.get(p.id).n; if (stage.children[i] !== t) stage.insertBefore(t, stage.children[i] || null) })
