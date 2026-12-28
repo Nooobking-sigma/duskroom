@@ -12,6 +12,7 @@ import {openSettings, devicePick, problem} from '#settings'
 import {startRoom} from '#room'
 import {loadRelays} from '#call'
 import {roomCards, roomTheme, rooms, countdown, readPlan} from '#saved'
+import {callHistory} from '#you'
 import {openProfile, avatar, myProfile, dress} from '#profile'
 
 const root = $('#root')
@@ -37,8 +38,8 @@ setInterval(checkUpdate, 60000); document.addEventListener('visibilitychange', (
 const FLOORS = [
   ['roof', 'On the roof', 'The sky behind your call follows the time where you are. Pick rain, snow, northern lights or fireflies if you’d like something else.', 'Start the photo booth and everyone gets the same strip of three pictures.'],
   ['cinema', 'In the cinema', 'Paste a YouTube link and it plays at the same moment for everyone.', 'Share several screens at once. Scroll to zoom into one, click to point something out.'],
-  ['games', 'In the game room', 'Draw and guess, trivia, chess and four in a row, with everyone else watching.', 'Can’t decide? Spin the wheel.'],
-  ['study', 'In the study', 'A whiteboard, polls, a shared list, and a question box where the best questions rise to the top.', 'A focus timer keeps everyone’s breaks at the same time.'],
+  ['games', 'In the game room', 'Twelve games, from draw and guess to chess, pairs and a typing race. Everyone else can watch.', 'Play the piano together, or build a beat that everyone hears.'],
+  ['study', 'In the study', 'A whiteboard with shapes and text, shared notes, polls, and an agenda that keeps time for you.', 'Draw on a shared screen to show what you mean. A focus timer keeps everyone’s breaks together.'],
   ['lounge', 'In the lounge', 'Chat with voice messages, doodles and files up to 50 MB.', 'In hallway mode you drag your window around, and closer people sound louder.'],
   ['lobby', 'In the lobby', 'Six floors in every call, each one its own conversation. Take the lift, or knock on a closed door.', 'Your own picture, background, colours and voice. Captions, recording and a recap stay on your device.']
 ]
@@ -49,6 +50,7 @@ function landing() {
   const inp = el('input', {placeholder: 'Call code or link', 'aria-label': 'Call code or link', autocomplete: 'off', spellcheck: false, autocapitalize: 'none'})
   const err = el('p.err', {role: 'alert'})
   const mineL = rooms().map(r => r.code), recent = store.get('recent', []).filter(c => !mineL.includes(c)); let saved = roomCards(again); function again() { const n = roomCards(again); saved.replaceWith(n); saved = n }
+  let past = callHistory(() => { past?.remove(); past = null })
   const hero = home = el('section.hero'), art = FLOORS.map(f => roomArt(f[0]))
   hero.append(
       el('div.hero-in', {},
@@ -63,7 +65,7 @@ function landing() {
           recent.length ? el('p.recent', {}, 'Recent: ', recent.slice(0, 3).map(r => el('a', {href: '#' + r}, r))) : null)),
       facade())
   hero.prepend(scenery(hero))
-  root.replaceChildren(el('div.home', {}, hero, saved,
+  root.replaceChildren(el('div.home', {}, hero, saved, past || el('i', {hidden: true}),
     el('section.down', {}, el('div.down-in', {}, FLOORS.map(([, t, a, b], i) => el('div.flr', {}, art[i], el('div', {}, el('h2', {}, t), el('p', {}, a), el('p', {}, b)))),
       el('div.ground', {}, el('div', {}, el('h2', {}, 'Why it’s free'),
         el('p', {}, 'Your video doesn’t pass through a server of ours. Browsers connect straight to each other, and the connection is encrypted. With no server to pay for, there’s nothing to charge you for and no reason to stop the call.'),
@@ -130,4 +132,4 @@ async function route() {
   me.mic = store.get('micOn', true); me.cam = store.get('camOn', true); const from = home?.isConnected ? home : null; home = null; from ? flyIn(from, () => { lobby(code) }) : root.childElementCount ? swap(() => { lobby(code) }, 'lobby') : lobby(code)
 }
 addEventListener('hashchange', route)
-setTheme(); loadOwner().then(route).then(checkUpdate)
+setTheme(); document.documentElement.style.setProperty('--cap', store.get('capSize', 1)); loadOwner().then(route).then(checkUpdate)
