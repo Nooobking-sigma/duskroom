@@ -17,6 +17,10 @@ Commit to `main`. GitHub Pages publishes the change by itself, usually within a 
 | `js/config.js` | Name, owner public key, optional TURN servers, limits |
 | `js/call.js` | Connecting, media, room rules |
 | `js/room.js` | Call screen |
+| `js/chat.js` | Chat: messages, search, voice messages, drawings, picture viewer |
+| `js/together.js` | Photo booth, wheel, shared list, focus timer, questions, high fives |
+| `js/tools.js` | Search everything, invites, ring light, volumes, connection, moving and zooming windows |
+| `js/motion.js`, `js/facade.js` | Moving between screens, and the evening street on the front page |
 | `js/extras.js` | Recording, pointing at a screen, pop-out video, captions, backgrounds panel |
 | `js/floors.js` | The building: floors, doors, knocking |
 | `js/watch.js` | Watch party (YouTube, kept in step) |
@@ -29,7 +33,10 @@ Commit to `main`. GitHub Pages publishes the change by itself, usually within a 
 | `js/profile.js` | Profiles: picture, background, colours, effects |
 | `js/mini.js` | Mini view window for when you're on another tab |
 | `js/media.js` | Camera, mic, backgrounds, filters |
-| `css/style.css`, `css/more.css` | Look and themes |
+| `css/style.css` | Themes, front page, lobby, call screen, movement |
+| `css/looks.css` | Owner panel, owner looks, profiles, mini view |
+| `css/more.css` | Sky, floors, watch party, games, saved rooms |
+| `css/new.css` | Chat, together, tools, settings, phone layout |
 
 ## Owner
 
