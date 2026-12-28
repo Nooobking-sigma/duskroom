@@ -1,19 +1,24 @@
 // Chat: messages, files, voice messages, doodles, search and mentions. Everything people type is added as text, never as HTML.
 import {MAX_FILE_MB} from '#config'
-import {$, el, iconEl, store, toast, clock, dur, size, hue, uid, str, download, pick, clamp} from '#util'
+import {$, el, iconEl, store, toast, clock, dur, size, hue, uid, str, download, pick, clamp, copy} from '#util'
 import {avatar, nameStyle, PLAIN} from '#profile'
 import {isOwner} from '#key'
+import {keepMsg, isKept} from '#you'
+import {videoId} from '#watch'
 
 export const REACTIONS = ['👍', '❤️', '😂', '👏', '🎉', '😮', '😢', '🔥', '🤔', '👋', '💯', '👎']
-const EMOJI = [...'😀😂🥹😍😎🤔😴😭😡🤯🥳😇🙃😬🤝👍👎👏🙏💪👀🔥✨🎉❤️💛💚💙💀👻🎂🍕☕🎮🚀✅❌'].filter(c => c !== '\ufe0f')
+export const EMOJI = [...'😀😂🥹😍😎🤔😴😭😡🤯🥳😇🙃😬🤝👍👎👏🙏💪👀🔥✨🎉❤️💛💚💙💀👻🎂🍕☕🎮🚀✅❌'].filter(c => c !== '\ufe0f')
 const BALL = ['Yes, clearly.', 'No chance.', 'Ask again after snacks.', 'It looks likely.', 'I would not bet on it.', 'Only on a Tuesday.', 'Absolutely.', 'Very doubtful.', 'You already know the answer.']
 const isPic = b => /^image\/(png|jpe?g|gif|webp|avif)$/.test(b?.type || ''), isSound = b => /^audio\//.test(b?.type || '')
 
 // *bold* _slanted_ ~crossed out~ `code` ||hidden until tapped||, links, and @names.
-const MARK = /(https?:\/\/[^\s<>"]+)|`([^`\n]+)`|\|\|([^|\n]+)\|\||(?<![\w*])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?![\w*])|(?<![\w_\\])_([^\s_](?:[^_\n]*[^\s_])?)_(?![\w_])|(?<![\w~])~([^\s~](?:[^~\n]*[^\s~])?)~(?![\w~])/g
+const MARK = /(https?:\/\/[^\s<>"]+)|`([^`\n]+)`|\|\|([^|\n]+)\|\||(?<![\w*])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?![\w*])|(?<![\w_\\])_([^\s_](?:[^_\n]*[^\s_])?)_(?![\w_])|(?<![\w~])~([^\s~](?:[^~\n]*[^\s~])?)~(?![\w~])|```\w*\n?([\s\S]+?)```/g
+const codeBox = t => el('div.codebox', {}, el('pre', {}, t), el('button.quiet', {icon: 'copy', iconSize: 15, title: 'Copy', 'aria-label': 'Copy this code', onclick: async e => { e.stopPropagation(); toast(await copy(t) ? 'Copied' : 'Copying was blocked') }}))
+// What everyone can type after a slash.
+const SLASH = [['/me', 'Say what you’re doing', '/me waves'], ['/poll', 'Start a poll', '/poll Pizza? | Yes | No'], ['/choose', 'Pick one for you', '/choose tea | coffee'], ['/later', 'Send it later', '/later 5m Time to go'], ['/countdown', '3, 2, 1 for everyone', ''], ['/roll', 'Roll dice', '/roll 2d6'], ['/flip', 'Flip a coin', ''], ['/8ball', 'Ask the magic ball', '/8ball Will it rain?'], ['/shrug', '¯\\_(ツ)_/¯', ''], ['/tableflip', 'When it’s all too much', '']]
 export function rich(t, names = []) {
   const out = [], plain = s => { if (!s) return; if (!names.length || !s.includes('@')) return out.push(s); let i = 0; while (i < s.length) { const at = s.indexOf('@', i); if (at < 0) break; const n = names.find(q => s.slice(at + 1, at + 1 + q.length).toLowerCase() === q.toLowerCase() && !/[\p{L}\p{N}]/u.test(s[at + 1 + q.length] || '')); if (!n) { out.push(s.slice(i, at + 1)); i = at + 1; continue } out.push(s.slice(i, at), el('mark.at', {}, s.slice(at, at + 1 + n.length))); i = at + 1 + n.length } out.push(s.slice(i)) }
-  let last = 0; for (const m of t.matchAll(MARK)) { plain(t.slice(last, m.index)); last = m.index + m[0].length; out.push(m[1] ? el('a', {href: m[1], target: '_blank', rel: 'noopener noreferrer'}, m[1]) : m[2] ? el('code', {}, m[2]) : m[3] ? el('button.veil', {type: 'button', 'aria-label': 'Hidden text, tap to show', onclick: e => { e.currentTarget.classList.add('seen'); e.currentTarget.removeAttribute('aria-label') }}, m[3]) : m[4] ? el('b', {}, m[4]) : m[5] ? el('i', {}, m[5]) : el('s', {}, m[6])) } plain(t.slice(last)); return out
+  let last = 0; for (const m of t.matchAll(MARK)) { plain(t.slice(last, m.index)); last = m.index + m[0].length; out.push(m[7] ? codeBox(m[7].replace(/\n$/, '')) : m[1] ? el('a', {href: m[1], target: '_blank', rel: 'noopener noreferrer'}, m[1]) : m[2] ? el('code', {}, m[2]) : m[3] ? el('button.veil', {type: 'button', 'aria-label': 'Hidden text, tap to show', onclick: e => { e.currentTarget.classList.add('seen'); e.currentTarget.removeAttribute('aria-label') }}, m[3]) : m[4] ? el('b', {}, m[4]) : m[5] ? el('i', {}, m[5]) : el('s', {}, m[6])) } plain(t.slice(last)); return out
 }
 
 // x: {c, body, tab(), openTab, allowed, myShown, nameOf, profUid, popup, closePop, mini, sfx, quiet(), render, owner()}
@@ -30,8 +35,9 @@ export function makeChat(x) {
   const everyoneNames = () => [...c.all().map(nameOf), myShown(), 'everyone']
   let atSel = 0
   const atWord = () => { const s = box.value.slice(0, box.selectionStart), m = /(?:^|\s)@([^\s@]{0,20})$/.exec(s); return m && {q: m[1].toLowerCase(), i: s.length - m[1].length} }
-  function atPaint() { const w = atWord(), l = w && ![...everyoneNames()].some(n => n.toLowerCase() === w.q) ? [...new Set([...c.all().map(nameOf), 'everyone'])].filter(n => n.toLowerCase().startsWith(w.q)).slice(0, 6) : []; atSel = clamp(atSel, 0, Math.max(0, l.length - 1)); atList.hidden = !l.length; atList.replaceChildren(...l.map((n, i) => el('button.item' + (i === atSel ? '.sel' : ''), {type: 'button', role: 'option', 'aria-selected': String(i === atSel), onpointerdown: e => { e.preventDefault(); atPick(n) }}, '@' + n))); atList.names = l }
-  function atPick(n) { const w = atWord(); if (w) box.setRangeText(n + ' ', w.i, box.selectionStart, 'end'); atList.hidden = true; box.focus() }
+  const slash = () => /^\/\w*$/.test(box.value) ? SLASH.filter(s => s[0].startsWith(box.value.toLowerCase()) && s[0] !== box.value.toLowerCase()) : []
+  function atPaint() { const sl = slash(); if (sl.length) { atSel = clamp(atSel, 0, sl.length - 1); atList.hidden = false; atList.replaceChildren(...sl.map((s, i) => el('button.item' + (i === atSel ? '.sel' : ''), {type: 'button', role: 'option', 'aria-selected': String(i === atSel), onpointerdown: e => { e.preventDefault(); atPick(s[0]) }}, el('b', {}, s[0]), el('span.dim', {}, s[1])))); atList.names = sl.map(s => s[0]); atList.children[atSel]?.scrollIntoView({block: 'nearest'}); return } const w = atWord(), l = w && ![...everyoneNames()].some(n => n.toLowerCase() === w.q) ? [...new Set([...c.all().map(nameOf), 'everyone'])].filter(n => n.toLowerCase().startsWith(w.q)).slice(0, 6) : []; atSel = clamp(atSel, 0, Math.max(0, l.length - 1)); atList.hidden = !l.length; atList.replaceChildren(...l.map((n, i) => el('button.item' + (i === atSel ? '.sel' : ''), {type: 'button', role: 'option', 'aria-selected': String(i === atSel), onpointerdown: e => { e.preventDefault(); atPick(n) }}, '@' + n))); atList.names = l }
+  function atPick(n) { if (n[0] === '/' && box.value[0] === '/') { box.value = n + ' '; atList.hidden = true; const e = SLASH.find(s => s[0] === n)?.[2]; fit(); box.focus(); if (!e) { box.value = n; sendMsg() } else toast(`Like this: ${e}`, {ms: 5000}); return } const w = atWord(); if (w) box.setRangeText(n + ' ', w.i, box.selectionStart, 'end'); atList.hidden = true; box.focus() }
   const fit = () => { box.style.height = 'auto'; box.style.height = Math.min(140, box.scrollHeight + 3) + 'px'; row.classList.toggle('full', !!box.value.trim()) }
   box.addEventListener('input', () => { fit(); atPaint(); if (Date.now() - typed > 2000 && box.value) { typed = Date.now(); c.send('typ', 1) } }); box.addEventListener('blur', () => { atList.hidden = true })
   const wrap = m => { const a = box.selectionStart, b = box.selectionEnd, s = box.value.slice(a, b); box.setRangeText(m + s + m, a, b, 'end'); if (!s) box.selectionStart = box.selectionEnd = a + m.length; fit() }
@@ -42,29 +48,41 @@ export function makeChat(x) {
     if (e.key === 'ArrowUp' && !box.value) { const m = msgs.findLast(q => q.mine && q.text != null); if (m) { e.preventDefault(); editMsg(m) } }
   })
   box.addEventListener('paste', e => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); f.forEach(q => sendFile(q)) } })
-  const more = b => popup(b, item('paperclip', 'Send a file', () => fileIn.click()), item('brush', 'Draw something', doodle), item('dices', 'Roll a dice', () => say('/roll')), item('refresh-cw', 'Flip a coin', () => say('/flip')), el('hr'), el('p.fmt', {}, el('b', {}, '*bold*'), el('i', {}, '_slanted_'), el('s', {}, '~crossed~'), el('code', {}, '`code`'), el('span', {}, '||hidden||')))
+  // ---- send later: kept in this tab until it's time
+  const queued = [], laterBox = el('div.laters', {hidden: true}), mins = s => { const m = /^(\d{1,4})\s*(s|m|h)?$/i.exec(s || ''); return m ? clamp(+m[1] * {s: 1, m: 60, h: 3600}[(m[2] || 'm').toLowerCase()], 1, 6 * 3600) * 1000 : 0 }
+  const laterPaint = () => { laterBox.hidden = !queued.length; laterBox.replaceChildren(...queued.map(q => el('div', {}, iconEl('alarm-clock', 15), el('span', {}, q.t), el('time', {}, clock(q.at)), el('button.quiet', {icon: 'x', iconSize: 14, 'aria-label': 'Don’t send this', onclick: () => { clearTimeout(q.T); queued.splice(queued.indexOf(q), 1); laterPaint() }})))) }
+  const later = (t, ms) => { if (queued.length >= 10) return toast('Ten messages are waiting already'); const q = {t, at: Date.now() + ms}; q.T = setTimeout(() => { queued.splice(queued.indexOf(q), 1); laterPaint(); if (!c.dead) say(t, true) }, ms); queued.push(q); laterPaint(); toast(`Sends at ${clock(q.at)}, if you’re still in the call`, {ic: 'alarm-clock'}) }
+  function laterDlg() { const t = el('textarea', {rows: 3, maxLength: 4000, value: box.value, placeholder: 'Message', 'aria-label': 'Message'}); let m = 10; const ch = el('div.chips'), paint = () => ch.replaceChildren(...[5, 10, 15, 30, 60, 120].map(k => el('button' + (k === m ? '.on' : ''), {type: 'button', onclick: () => { m = k; paint() }}, k < 60 ? `${k} min` : `${k / 60} h`))); paint(); const d = dialog('Send later', t, ch, el('div.row', {}, el('button.primary', {onclick: () => { const v = t.value.trim(); if (!v) return; later(v, m * 60000); box.value = ''; fit(); d.close() }}, 'Send later'))); t.focus() }
+  const more = b => popup(b, item('paperclip', 'Send a file', () => fileIn.click()), item('brush', 'Draw something', doodle), item('alarm-clock', 'Send later', laterDlg), item('folder-open', 'Files in this chat', () => x.openTab('files', true)), item('dices', 'Roll a dice', () => say('/roll')), item('refresh-cw', 'Flip a coin', () => say('/flip')), el('hr'), el('p.fmt', {}, el('b', {}, '*bold*'), el('i', {}, '_slanted_'), el('s', {}, '~crossed~'), el('code', {}, '`code`'), el('span', {}, '||hidden||')))
   const item = (ic, label, f) => el('button.item', {icon: ic, onclick: () => { closePop(); f() }}, label)
   const row = el('div.compose-row', {}, el('button.quiet', {icon: 'plus', title: 'Files, drawings and dice', 'aria-label': 'Files, drawings and dice', onclick: e => more(e.currentTarget)}), box,
     el('button.quiet', {icon: 'smile', title: 'Emoji', 'aria-label': 'Emoji', onclick: e => popup(e.currentTarget, el('div.reacts.many', {}, EMOJI.map(k => el('button', {onclick: () => { box.setRangeText(k, box.selectionStart, box.selectionEnd, 'end'); fit(); box.focus() }}, k))))}),
     el('button.send.voice', {icon: 'audio-lines', 'aria-label': 'Record a voice message', title: 'Record a voice message', onclick: () => startVoice()}), el('button.send.go', {icon: 'arrow-up', 'aria-label': 'Send', title: 'Send', onclick: () => sendMsg()}))
-  const recRow = el('div.rec-row', {hidden: true}), composer = el('div.composer', {}, atList, replyLine, el('div.to', {}, 'To', toSel), row, recRow, fileIn)
+  const recRow = el('div.rec-row', {hidden: true}), composer = el('div.composer', {}, atList, laterBox, replyLine, el('div.to', {}, 'To', toSel), row, recRow, fileIn)
   const setReply = r => { reply = r; replyLine.hidden = !r; if (r) { replyLine.replaceChildren(el('span', {}, `Replying to ${r.name}: ${r.text}`), el('button.quiet', {icon: 'x', iconSize: 15, 'aria-label': 'Cancel reply', onclick: () => setReply(null)})); box.focus() } }
   const canType = () => isOwner() || !(pol().chatLock || c.rule(c.uid).chat) || (toast('The owner turned off chat'), false)
   const target = () => dmTo ? c.peers.get(dmTo)?.linked ? c.peers.get(dmTo) : null : undefined
   const gone = () => { toast('That person left, so your private message wasn’t sent.', {kind: 'bad'}); dmTo = ''; view() }
 
   function funny(t) {
-    let m; if (/^\/(roll|dice)\b/i.test(t)) { m = /\b(\d{0,2})d(\d{1,4})\b/i.exec(t) || [0, 1, /\s(\d{1,4})$/.exec(t)?.[1] || 6]; const n = clamp(+m[1] || 1, 1, 20), s = clamp(+m[2] || 6, 2, 1000), r = Array.from({length: n}, () => 1 + Math.floor(Math.random() * s)); return `🎲 rolled ${n > 1 ? n + 'd' : 'a d'}${s}: ${r.join(' + ')}${n > 1 ? ' = ' + r.reduce((a, b) => a + b) : ''}` }
+    let m; if (/^\/me\s+\S/i.test(t)) return `_${myShown().replace(/_/g, ' ')} ${t.slice(4).trim().replace(/_/g, ' ')}_`
+    if (/^\/choose\s/i.test(t)) { const o = t.slice(8).split('|').map(s => s.trim()).filter(Boolean); if (o.length > 1) return `🎯 ${o.join(', ')}: I pick *${pick(o).replace(/\*/g, '')}*` } if (/^\/(roll|dice)\b/i.test(t)) { m = /\b(\d{0,2})d(\d{1,4})\b/i.exec(t) || [0, 1, /\s(\d{1,4})$/.exec(t)?.[1] || 6]; const n = clamp(+m[1] || 1, 1, 20), s = clamp(+m[2] || 6, 2, 1000), r = Array.from({length: n}, () => 1 + Math.floor(Math.random() * s)); return `🎲 rolled ${n > 1 ? n + 'd' : 'a d'}${s}: ${r.join(' + ')}${n > 1 ? ' = ' + r.reduce((a, b) => a + b) : ''}` }
     if (/^\/(flip|coin)\b/i.test(t)) return `🪙 flipped a coin: ${Math.random() < .5 ? 'heads' : 'tails'}`
     if (/^\/8ball\b/i.test(t)) return `🎱 ${t.slice(6).trim() ? t.slice(6).trim() + ' ' : ''}${pick(BALL)}`
     return {'/shrug': '¯\\_(ツ)_/¯', '/tableflip': '(╯°□°)╯︵ ┻━┻'}[t] || t
   }
-  const say = t => { const keep = box.value; box.value = t; sendMsg(); box.value = keep; fit() }
+  // Slash words that do something instead of sending text. True means it was handled.
+  function doSlash(t) {
+    let m; if ((m = /^\/later\s+(\S+)\s+([\s\S]+)$/i.exec(t)) && mins(m[1])) { later(m[2].trim(), mins(m[1])); return true } if (/^\/countdown\s*$/i.test(t)) { x.countdown(); return true }
+    if (/^\/poll\s/i.test(t)) { const o = t.slice(6).split('|').map(s => s.trim()).filter(Boolean); if (o.length < 3) toast('Like this: /poll Pizza? | Yes | No', {ms: 6000}); else { x.poll(o[0], o.slice(1)); x.openTab('polls', true) } return true }
+    if (/^\/(later|me|choose)\b/i.test(t) && !/^\/me\s+\S/i.test(t) && !/^\/choose\s.*\S.*\|.*\S/i.test(t)) { toast(`Like this: ${SLASH.find(s => t.toLowerCase().startsWith(s[0]))[2]}`, {ms: 6000}); return true }
+  }
+  const say = (t, all) => { const keep = box.value, to = dmTo; if (all) dmTo = ''; box.value = t; sendMsg(); dmTo = to; box.value = keep; fit() }
   function sendMsg() {
     let t = box.value.trim(); if (!t) return; const o = x.owner()
     if (isOwner() && t[0] === '/' && o?.has(t)) { box.value = ''; fit(); const r = o.run(t); if (r) toast(r.slice(0, 200)); return }
     const w = (pol().slow || 0) * 1000 - (Date.now() - lastSent); if (w > 0 && !isOwner()) return toast(`Slow mode: wait ${Math.ceil(w / 1000)}s`)
-    if (!canType()) return; const p = target(); if (p === null) return gone(); lastSent = Date.now(); t = funny(t)
+    if (!canType()) return; if (t[0] === '/' && doSlash(t)) { box.value = ''; fit(); atList.hidden = true; return } const p = target(); if (p === null) return gone(); lastSent = Date.now(); t = funny(t)
     const d = {id: uid(), text: t, re: reply, dm: !!p}; c.send('chat', d, p ? p.id : undefined); add({...d, id: (c.uid || '').slice(0, 6) + d.id, uid: c.uid, name: myShown(), t: Date.now(), mine: true, peer: p?.id, dm: p ? nameOf(p) : ''}); setReply(null); box.value = ''; fit(); atList.hidden = true
   }
   async function sendFile(f, note) {
@@ -114,13 +132,21 @@ export function makeChat(x) {
   const atMe = m => !m.mine && !m.sys && m.text && (n => new RegExp(`(^|[^\\p{L}\\p{N}])@(${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|everyone)(?![\\p{L}\\p{N}])`, 'iu').test(m.text))(myShown())
   const hit = m => !find || `${m.name || ''} ${m.text ?? ''} ${m.file?.name ?? ''} ${m.sys || ''}`.toLowerCase().includes(find)
   const filter = () => { let n = 0; for (const m of msgs) { const ok = hit(m); m.node.hidden = !ok; if (ok && find) n++ } list.classList.toggle('finding', !!find); seekN.textContent = find ? n ? `${n} found` : 'None' : ''; if (!find) list.scrollTop = 1e9 }
+  let fresh = null
+  // A YouTube link gets a button that starts it for everyone.
+  const film = m => { $('.ytgo', m.node)?.remove(); const u = /https?:\/\/[^\s<>"]+/.exec(m.text)?.[0], v = u && videoId(u); if (v) $('.bub', m.node).append(el('button.ytgo', {icon: 'clapperboard', iconSize: 17, onclick: () => x.watch(u)}, 'Watch together')) }
+  const bare = t => t.replace(/\|\|[^|\n]+\|\|/g, '(hidden)').replace(/```\w*\n?[\s\S]*?```/g, '(code)').replace(/(^|[^\w*])\*([^\s*][^*\n]*)\*(?![\w*])/g, '$1$2').replace(/(^|[^\w_\\])_([^\s_][^_\n]*)_(?![\w_])/g, '$1$2')
+  const speak = m => { if (!store.get('readout', false) || x.quiet() || !m.text) return; try { const u = new SpeechSynthesisUtterance(`${m.name}: ${m.text.replace(/https?:\S+/g, 'a link').replace(/\|\|[^|\n]+\|\||```[\s\S]*?```/g, '').slice(0, 220)}`); u.volume = .9; speechSynthesis.speak(u) } catch {} }
+  const byLine = m => { const prof = x.profUid(m.uid); return el('div.by', {}, prof ? avatar(prof, m.name, m.uid) : null, nameStyle(el('b', {}, m.name), prof || PLAIN), m.dm ? el('span', {}, m.mine ? `to ${m.dm}` : 'privately to you') : null, el('time', {}, clock(m.t))) }
+  // Messages under a removed one get their name back, so nobody's words look like someone else's.
+  const heal = i => { const m = msgs[i], q = msgs[i - 1]; if (m?.node?.classList.contains('cont') && !(q && !q.sys && q.uid === m.uid && !!q.dm === !!m.dm)) { m.node.classList.remove('cont'); m.node.prepend(byLine(m)) } }
   function add(m, quiet) {
-    msgs.push(m); if (msgs.length > 500) { const o = msgs.shift(); o.node?.remove() } none.remove()
-    const prev = msgs.at(-2), cont = prev && !prev.sys && !m.sys && prev.uid === m.uid && !!prev.dm === !!m.dm && m.t - prev.t < 120000, stick = low(), prof = m.sys ? null : x.profUid(m.uid), called = atMe(m)
-    m.node = m.sys ? el('p.sys', {}, m.sys, el('time', {}, clock(m.t))) : el('div.msg' + (m.mine ? '.mine' : '') + (cont ? '.cont' : '') + (m.dm ? '.dm' : '') + (called ? '.called' : ''), {style: `--h:${hue(m.uid || 'x')}`}, cont ? null : el('div.by', {}, prof ? avatar(prof, m.name, m.uid) : null, nameStyle(el('b', {}, m.name), prof || PLAIN), m.dm ? el('span', {}, m.mine ? `to ${m.dm}` : 'privately to you') : null, el('time', {}, clock(m.t))), el('div.bub', {}, m.re ? el('blockquote', {}, el('b', {}, m.re.name), ' ', m.re.text) : null, el('div.body' + (/^\p{Extended_Pictographic}[\p{Extended_Pictographic}\ufe0f\u200d]{0,8}$/u.test(m.text || '') ? '.huge' : ''), {}, m.text != null ? rich(m.text, everyoneNames()) : null)), m.text != null ? el('div.re', {}, btn('smile', 'React', e => reactMenu(m, e.currentTarget)), btn('reply', 'Reply', () => setReply({name: m.name, text: m.text.slice(0, 120)})), m.mine ? btn('pencil', 'Edit', () => editMsg(m)) : null, m.mine ? btn('trash-2', 'Delete for everyone', () => dropMsg(m)) : null) : null, el('div.rx'))
+    msgs.push(m); if (msgs.length > 500) { const o = msgs.shift(); o.node?.remove(); heal(0) } none.remove()
+    const prev = msgs.at(-2), cont = prev && !prev.sys && !m.sys && prev.uid === m.uid && !!prev.dm === !!m.dm && m.t - prev.t < 120000, stick = low(), called = atMe(m)
+    m.node = m.sys ? el('p.sys', {}, m.sys, el('time', {}, clock(m.t))) : el('div.msg' + (m.mine ? '.mine' : '') + (cont ? '.cont' : '') + (m.dm ? '.dm' : '') + (called ? '.called' : ''), {style: `--h:${hue(m.uid || 'x')}`}, cont ? null : byLine(m), el('div.bub', {}, m.re ? el('blockquote', {}, el('b', {}, m.re.name), ' ', m.re.text) : null, el('div.body' + (/^\p{Extended_Pictographic}[\p{Extended_Pictographic}\ufe0f\u200d]{0,8}$/u.test(m.text || '') ? '.huge' : ''), {}, m.text != null ? rich(m.text, everyoneNames()) : null)), m.text != null ? el('div.re', {}, btn('smile', 'React', e => reactMenu(m, e.currentTarget)), btn('reply', 'Reply', () => setReply({name: m.name, text: m.text.slice(0, 120)})), btn('copy', 'Copy', async () => toast(await copy(m.text) ? 'Copied' : 'Copying was blocked')), btn('bookmark', 'Keep this message', e => { const b = e.currentTarget, on = keepMsg(m, x.room()); b.classList.toggle('kept', on); toast(on ? 'Kept. It stays on this device.' : 'No longer kept', on ? {ic: 'bookmark', action: 'See all', run: () => x.openTab('kept', true)} : {}) }), m.mine ? btn('pencil', 'Edit', () => editMsg(m)) : null, m.mine ? btn('trash-2', 'Delete for everyone', () => dropMsg(m)) : null) : null, el('div.rx'))
     if (m.file) { const b = $('.body', m.node); m.paint = () => { const f = m.file; if (f.blob && !f.url) f.url = URL.createObjectURL(f.blob); if (f.url && isSound(f.blob)) { if (!f.ui) b.replaceChildren(f.ui = player(f)); return } b.replaceChildren(f.url && isPic(f.blob) ? el('button.pic', {'aria-label': 'Open picture', onclick: () => viewer(m)}, el('img', {src: f.url, alt: f.name, onload: () => { if (m.mine || low()) list.scrollTop = 1e9 }})) : '', el('div.file', {style: `--p:${f.url ? 1 : f.pct || 0}`}, iconEl('file-text', 18), el('span', {}, f.name || 'File'), el('small', {}, f.url ? size(f.size) : `${Math.round((f.pct || 0) * 100)}%`), f.url ? el('a', {href: f.url, download: f.name, title: 'Save', 'aria-label': 'Save ' + f.name}, iconEl('download', 17)) : null)) }; m.paint() }
-    m.node.hidden = !hit(m); list.append(m.node); if (stick || m.mine) list.scrollTop = 1e9; else down.hidden = false
-    if (quiet || m.mine) return; const line = `${m.name}: ${m.text != null ? m.text.replace(/\|\|[^|\n]+\|\|/g, '(hidden)').slice(0, 90) : /^voice-/.test(m.file?.name || '') ? 'voice message' : m.file?.name || ''}`; x.mini().say(line)
+    if (m.text != null) film(m); m.node.hidden = !hit(m); if (!m.mine && !quiet && !m.sys && (x.tab() !== 'chat' || document.hidden) && !fresh?.parentNode) list.append(fresh = el('p.newline', {}, 'New')); list.append(m.node); if (stick || m.mine) list.scrollTop = 1e9; else down.hidden = false
+    if (quiet || m.mine) return; speak(m); const line = `${m.name}: ${m.text != null ? bare(m.text).slice(0, 90) : /^voice-/.test(m.file?.name || '') ? 'voice message' : m.file?.name || ''}`; x.mini().say(line)
     if (x.tab() !== 'chat' || document.hidden) { unread++; pinged ||= !!called; if (!x.quiet() || called) { sfx(called ? 'hand' : 'message'); if (x.tab() !== 'chat') toast(line, {ic: called ? 'bell-ring' : '', ms: called ? 9000 : 3800, action: 'Open', run: () => x.openTab('chat', true)}) } x.render() }
   }
   const rx = m => { const b = $('.rx', m.node); b.replaceChildren(...Object.entries(m.rx || {}).filter(([, s]) => s.size).map(([e, s]) => el('button' + (s.has(c.uid) ? '.on' : ''), {title: [...s].map(u => u === c.uid ? 'You' : nameOf(c.all().find(p => p.uid === u) || {st: {}})).join(', '), onclick: () => reactMsg(m, e)}, `${e} ${s.size}`))) }
@@ -129,10 +155,10 @@ export function makeChat(x) {
   const tell = (m, d) => { if (!m.dm) c.send('mx', {...d, id: m.id}); else if (c.peers.has(m.peer)) c.send('mx', {...d, id: m.id}, m.peer) }
   const reactMsg = (m, e) => { if (!allowed('reactLock', 'reactions')) return; flip(m, e, c.uid); tell(m, {op: 'react', e}) }
   const reactMenu = (m, b) => popup(b, el('div.reacts', {}, REACTIONS.map(e => el('button', {'aria-label': 'React ' + e, onclick: () => { closePop(); reactMsg(m, e) }}, e))))
-  const setText = (m, t) => { m.text = t; $('.body', m.node).replaceChildren(...rich(t, everyoneNames()), el('small.edited', {}, ' (edited)')) }
+  const setText = (m, t) => { m.text = t; $('.body', m.node).replaceChildren(...rich(t, everyoneNames()), el('small.edited', {}, ' (edited)')); film(m) }
   function editMsg(m) { if (!canType()) return; const b = $('.body', m.node), a = el('textarea', {rows: 2, value: m.text, maxLength: 4000, 'aria-label': 'Edit message'}), done = ok => { const t = a.value.trim(); if (ok && t && t !== m.text && canType()) { setText(m, t); tell(m, {op: 'edit', t}) } else b.replaceChildren(...rich(m.text, everyoneNames())); box.focus() }
     a.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); done(true) } else if (e.key === 'Escape') { e.stopPropagation(); done(false) } }); b.replaceChildren(a, el('div.row', {}, el('button.link', {onclick: () => done(true)}, 'Save'), el('button.link', {onclick: () => done(false)}, 'Cancel'))); a.focus() }
-  const zap = m => { m.node.remove(); const i = msgs.indexOf(m); if (i >= 0) msgs.splice(i, 1) }
+  const zap = m => { m.node.remove(); const i = msgs.indexOf(m); if (i >= 0) { msgs.splice(i, 1); heal(i) } if (!msgs.length) list.append(none) }
   const dropMsg = m => { tell(m, {op: 'del'}); zap(m) }
   function tweak(d, p) { const m = msgs.find(q => q.id === d.id); if (!m || m.sys || m.text == null || m.dm && m.peer !== p.id) return
     if (d.op === 'react') { const e = str(d.e, 12); if (REACTIONS.includes(e) && (!pol().reactLock || p.owner)) flip(m, e, p.uid) }
@@ -141,21 +167,25 @@ export function makeChat(x) {
   const paintTyping = () => { const n = [...typing].filter(([i, t]) => Date.now() - t < 3500 && c.peers.has(i)).map(([i]) => nameOf(c.peers.get(i))), s = n.length ? n.length > 2 ? 'Several people are typing' : `${n.join(' and ')} ${n.length > 1 ? 'are' : 'is'} typing` : ''; if (typeLine.s !== s) { typeLine.s = s; typeLine.replaceChildren(...(s ? [el('span.dots', {}, el('i'), el('i'), el('i')), s] : [])) } }
   const saveChat = () => download(new Blob([msgs.map(m => `[${clock(m.t)}] ${m.sys || `${m.name}${m.dm ? ' (private)' : ''}: ${m.text ?? m.file.name}`}`).join('\n')], {type: 'text/plain'}), `chat-${c.code}.txt`)
 
+  // Everything people sent, in one place.
+  function files() { const l = msgs.filter(m => m.file?.url && !/^voice-/.test(m.file.name || '')).reverse(); body.replaceChildren(l.length ? el('div.filegrid', {}, l.map(m => el('div.fcell', {}, isPic(m.file.blob) ? el('button.pic', {'aria-label': 'Open ' + m.file.name, onclick: () => viewer(m)}, el('img', {src: m.file.url, alt: m.file.name})) : el('span.ficon', {}, iconEl('file-text', 30)), el('b', {title: m.file.name}, m.file.name), el('small', {}, `${m.name}, ${size(m.file.size)}`), el('a', {href: m.file.url, download: m.file.name, 'aria-label': 'Save ' + m.file.name}, iconEl('download', 17))))) : el('p.hint', {}, 'Pictures, drawings and files people send in the chat are collected here until you leave.')) }
+  let wasNew = false
   function view() {
+    if (!unread && wasNew) { fresh?.remove(); fresh = null } wasNew = !!unread
     unread = 0; pinged = false; const opts = [['', 'Everyone'], ...c.all().map(p => [p.id, nameOf(p) + ' (private)'])]; if (dmTo && !opts.some(o => o[0] === dmTo)) opts.push([dmTo, 'Someone who left']); toSel.replaceChildren(...opts.map(([v, t]) => el('option', {value: v}, t))); toSel.value = dmTo
     pinLine.textContent = pol().pinned || ''; pinLine.hidden = !pol().pinned; const no = !isOwner() && (pol().chatLock || c.rule(c.uid).chat); box.disabled = !!no; box.placeholder = no ? 'The owner turned off chat' : 'Message'
-    if (!msgs.length) list.append(none); body.replaceChildren(seekRow, pinLine, el('div.msgwrap', {}, list, down), typeLine, composer); list.scrollTop = 1e9; fit(); if (!no && innerWidth > 700 && !document.querySelector('dialog[open]')) box.focus({preventScroll: true})
+    if (!msgs.length) list.append(none); body.replaceChildren(seekRow, pinLine, el('div.msgwrap', {}, list, down), typeLine, composer); list.scrollTop = 1e9; if (fresh?.isConnected && list.scrollHeight > list.clientHeight) fresh.scrollIntoView({block: 'center'}); fit(); if (!no && innerWidth > 700 && !document.querySelector('dialog[open]')) box.focus({preventScroll: true})
   }
   const search = () => { seekRow.hidden = !seekRow.hidden; if (seekRow.hidden) { seek.value = find = ''; filter() } else seek.focus() }
   // Files arrive in pieces: the row shows up with the first piece and fills in.
   const row_ = (p, m, extra) => { const id = 'f' + p.uid.slice(0, 6) + str(m.id, 12); let q = msgs.find(k => k.id === id); if (!q) add(q = {id, uid: p.uid, peer: p.id, name: nameOf(p), t: Date.now(), dm: m.dm ? myShown() : '', file: {name: str(m.name, 120), size: +m.size || 0, pct: 0, ...extra}}); return q }
   return {
-    msgs, view, add, sys: t => add({id: uid(), sys: t, t: Date.now()}, true), tweak, sendFile, search, saveChat, paintTyping, stop: () => stopVoice(false),
+    msgs, view, files, add, sys: t => add({id: uid(), sys: t, t: Date.now()}, true), tweak, sendFile, search, saveChat, paintTyping, stop: () => { stopVoice(false); queued.forEach(q => clearTimeout(q.T)); try { speechSynthesis.cancel() } catch {} },
     get unread() { return unread }, get pinged() { return pinged }, dm(id) { dmTo = id },
     typing(p) { typing.set(p.id, Date.now()); paintTyping() },
     receive(m, p) { typing.delete(p.id); paintTyping(); add({...m, id: p.uid.slice(0, 6) + m.id, uid: p.uid, peer: p.id, name: nameOf(p), t: Date.now()}) },
     progress(v, p, m) { const q = row_(p, m); q.file.pct = v; if (!q.file.blob) q.paint?.() },
     file(d, p, m) { const b = new Blob([d], {type: str(m.type, 80)}), q = row_(p, m); Object.assign(q.file, {blob: b, pct: 1, size: b.size}); q.paint?.() },
-    clear() { msgs.splice(0).forEach(m => m.node.remove()); unread = 0; pinged = false }, remove(f) { for (const m of [...msgs]) if (!m.sys && f(m)) zap(m) }
+    clear() { msgs.splice(0).forEach(m => m.node.remove()); unread = 0; pinged = false; fresh?.remove(); fresh = null; if (x.tab() === 'chat') list.append(none) }, remove(f) { for (const m of [...msgs]) if (!m.sys && f(m)) zap(m) }
   }
 }

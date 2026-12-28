@@ -5,8 +5,9 @@ import {makeBoard} from '#board'
 import {play} from '#sounds'
 import {WORDS, TRIVIA} from '#words'
 import {Chess} from '#chess'
+import {MORE, makeArcade} from '#arcade'
 
-export const GAMES = {draw: ['pencil', 'Draw and guess', 'One draws, everyone else types what it is'], trivia: ['info', 'Trivia', 'Quick questions, faster answers score more'], chess: ['crown', 'Chess', 'Two play, anyone can watch'], four: ['layout-grid', 'Four in a row', 'Two play, anyone can watch']}
+export const GAMES = {draw: ['pencil', 'Draw and guess', 'One draws, everyone else types what it is'], trivia: ['info', 'Trivia', 'Quick questions, faster answers score more'], chess: ['crown', 'Chess', 'Two play, anyone can watch'], four: ['layout-grid', 'Four in a row', 'Two play, anyone can watch'], ...MORE}
 const DRAW_TIME = 80, ASK_TIME = 15, START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 const TOPICS = ['Everything', ...new Set(TRIVIA.map(t => t[0]))]
 const norm = s => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
@@ -104,7 +105,7 @@ export function makeGames(x) {
     const fresh = !P || P.kind !== p.kind || P.started !== p.started; n = p.n; if (fresh) reset(); P = p; timer(+p.left || 0); if (fresh) x.opened(p.names[p.host] || 'Someone', GAMES[p.kind][1]); paint(); return true
   }
   const reset = () => { view = null; says = []; sel = promo = picked = choices = null; myWord = ''; turnKey = '' }
-  function start(kind) { if (!x.can()) return; reset(); const names = {}; for (const i of ids()) names[i] = x.name(i); P = {kind, host: x.me(), names, scores: {}, started: Date.now()}; H = {}; dead = 0; R[kind].init(); push(); x.opened('', '') }
+  function start(kind) { if (!x.can()) return; reset(); const names = {}; for (const i of ids()) names[i] = x.name(i); P = {kind, host: x.me(), names, scores: {}, started: Date.now()}; H = {}; dead = 0; R[kind].init(); if (P.phase !== 'end') push(); x.opened('', '') }
   function stop(tellAll = true) { if (tellAll && P) x.send({op: 'stop', n: ++n}); P = null; reset(); paint() }
 
   // ---- drawing it
@@ -113,7 +114,7 @@ export function makeGames(x) {
   const btns = (...k) => el('div.row.gbtns', {}, ...k)
   const endBtns = () => btns(el('button.primary', {onclick: () => start(P.kind)}, 'Play again'), el('button', {onclick: () => stop()}, 'Other games'))
   const stopBtn = () => el('button.quiet', {icon: 'x', title: 'End this game for everyone', 'aria-label': 'End this game for everyone', onclick: () => stop()})
-  const final = () => { const t = table(); return el('div.gend', {}, el('h2', {}, t.length ? `${nm(t[0][0])} ${t[0][0] === x.me() ? 'win' : 'wins'}!` : 'Nobody scored this time'), scoreList(), endBtns()) }
+  const final = () => { const t = table(); return el('div.gend', {}, el('h2', {}, t.length > 1 && t[0][1] === t[1][1] ? 'It’s a tie!' : t.length ? `${nm(t[0][0])} ${t[0][0] === x.me() ? 'win' : 'wins'}!` : 'Nobody scored this time'), scoreList(), endBtns()) }
   const menu = () => el('div.gmenu', {}, el('h2', {}, 'Pick a game'), el('div.gpick', {}, Object.entries(GAMES).map(([k, [ic, t, d]]) => el('button', {onclick: () => start(k)}, iconEl(ic, 26), el('b', {}, t), el('span', {}, d)))),
     el('div.gopts', {}, el('label.field', {}, el('span', {}, 'Trivia topic'), Object.assign(el('select', {onchange: e => setup.topic = e.target.value}, TOPICS.map(t => el('option', {value: t}, t))), {value: setup.topic})), el('label.field', {}, el('span', {}, 'Drawing rounds'), Object.assign(el('select', {onchange: e => setup.rounds = +e.target.value}, [1, 2, 3].map(t => el('option', {value: t}, String(t)))), {value: setup.rounds}))))
 
@@ -164,6 +165,7 @@ export function makeGames(x) {
   }
   const seats = (l, t) => l.map((s, i) => { const id = P.seats[i]; return id ? el('span.seat' + (t === i && !P.over ? '.on' : ''), {}, `${s}: ${nm(id)}`, id === x.me() ? el('button.link', {onclick: () => act({op: 'stand'})}, 'Leave') : null) : el('button.primary', {onclick: () => act({op: 'sit', s: i})}, `Play ${s.toLowerCase()}`) })
   const again = () => P.over ? [el('button.primary', {onclick: () => act({op: 'again'})}, 'Rematch, swap sides')] : []
+  const extra = makeArcade({get P() { return P }, get H() { return H }, x, ids, nm, add, timer, left, push, finish, act, seat, freeSeats, done, seats, again, head, btns, clockEl, stopBtn, scoreList, paint: () => paint()}); Object.assign(R, extra.R); Object.assign(V, extra.V)
   function paint() {
     try {
       if (!P) { view = null; if (!pane.querySelector('.gmenu')) pane.replaceChildren(menu()); return }
@@ -188,7 +190,7 @@ export function makeGames(x) {
       else if (P && p.id === P.host && d.op === 'line') x.results(str(d.t, 400))
       else if (P && p.id === P.host && d.op === 'say') heard({id: str(d.id, 80), t: str(d.t, 40), ok: !!d.ok})
       else if (P && p.id === P.host && ['choices', 'word', 'close'].includes(d.op)) local({op: d.op, w: Array.isArray(d.w) ? d.w.slice(0, 3).map(w => str(w, 40)) : str(d.w, 40)})
-      else if (host() && ['choose', 'guess', 'pick', 'sit', 'stand', 'move', 'resign', 'draw', 'again', 'drop'].includes(d.op)) R[P.kind].op(d, p.id)
+      else if (host() && ['choose', 'guess', 'pick', 'sit', 'stand', 'move', 'resign', 'draw', 'again', 'drop', ...extra.ops].includes(d.op)) R[P.kind].op(d, p.id)
     }
   }
 }

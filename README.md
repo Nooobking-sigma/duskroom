@@ -23,6 +23,11 @@ Commit to `main`. GitHub Pages publishes the change by itself, usually within a 
 | `js/motion.js`, `js/facade.js` | Moving between screens, and the evening street on the front page |
 | `js/extras.js` | Recording, pointing at a screen, pop-out video, captions, backgrounds panel |
 | `js/floors.js` | The building: floors, doors, knocking |
+| `js/arcade.js` | Eight more games, using the helpers in `games.js` |
+| `js/plus.js` | Shared notes, agenda, scoreboard, mood check, cards, teams, countdown, party effects, drawing on a shared screen |
+| `js/jam.js` | Piano and beat maker |
+| `js/you.js` | On your own device: call history, kept messages, private notes, transcript, moments, leave timer |
+| `js/menus.js` | The call menus and the list behind the search box |
 | `js/watch.js` | Watch party (YouTube, kept in step) |
 | `js/games.js`, `js/words.js` | Games, and the words and questions they use |
 | `js/sky.js` | The sky behind the call |
@@ -36,6 +41,7 @@ Commit to `main`. GitHub Pages publishes the change by itself, usually within a 
 | `css/style.css` | Themes, front page, lobby, call screen, movement |
 | `css/looks.css` | Owner panel, owner looks, profiles, mini view |
 | `css/more.css` | Sky, floors, watch party, games, saved rooms |
+| `css/plus.css` | Everything from the December 28 update of 50 features |
 | `css/new.css` | Chat, together, tools, settings, phone layout |
 
 ## Owner
